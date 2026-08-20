@@ -1,9 +1,10 @@
 import jwt from "jsonwebtoken";
+import { UserRole } from "@prisma/client";
 import { env } from "../../config/env.js";
 
 export type AccessTokenPayload = {
   sub: string;
-  role: string;
+  role: UserRole;
 };
 
 export function createAccessToken(payload: AccessTokenPayload): string {

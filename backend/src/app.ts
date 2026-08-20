@@ -6,6 +6,7 @@ import morgan from "morgan";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { usersRouter } from "./modules/users/users.routes.js";
 
 export const app = express();
 
@@ -20,6 +21,7 @@ app.get("/health", (_request, response) => {
 });
 
 app.use("/api/auth", authRouter);
+app.use("/api/admin", usersRouter);
 
 app.use((_request, response) => {
   response.status(404).json({ message: "Route not found" });

@@ -4,8 +4,7 @@ import { AuthRepository } from "./auth.repository.js";
 import { LoginInput, RegisterInput } from "./auth.schemas.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { createAccessToken } from "./token.js";
-
-export type PublicUser = Omit<User, "passwordHash">;
+import { PublicUser, toPublicUser } from "../users/user.mapper.js";
 
 export class AuthService {
   constructor(private readonly repository: AuthRepository) {}
@@ -43,15 +42,12 @@ export class AuthService {
       throw new AppError(401, "User account is not available");
     }
 
-    const { passwordHash: _passwordHash, ...publicUser } = user;
-    return publicUser;
+    return toPublicUser(user);
   }
 
   private buildAuthResponse(user: User) {
-    const { passwordHash: _passwordHash, ...publicUser } = user;
-
     return {
-      user: publicUser satisfies PublicUser,
+      user: toPublicUser(user),
       accessToken: createAccessToken({ sub: user.id, role: user.role }),
     };
   }

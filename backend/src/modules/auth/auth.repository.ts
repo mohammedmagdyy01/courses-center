@@ -11,7 +11,9 @@ export class AuthRepository {
     return this.database.user.findUnique({ where: { id } });
   }
 
-  createUser(data: Pick<User, "name" | "email" | "passwordHash">): Promise<User> {
+  createUser(
+    data: Pick<User, "name" | "email" | "passwordHash"> & Partial<Pick<User, "mustChangePassword" | "role">>,
+  ): Promise<User> {
     return this.database.user.create({ data });
   }
 }

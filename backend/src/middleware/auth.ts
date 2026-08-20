@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
+import { UserRole } from "@prisma/client";
 import { env } from "../config/env.js";
 import { AppError } from "../utils/app-error.js";
 import { AccessTokenPayload } from "../modules/auth/token.js";
@@ -30,7 +31,7 @@ export function authenticate(request: Request, _response: Response, next: NextFu
   }
 }
 
-export function authorize(...allowedRoles: string[]) {
+export function authorize(...allowedRoles: UserRole[]) {
   return (request: Request, _response: Response, next: NextFunction) => {
     const authenticatedRequest = request as Partial<AuthenticatedRequest>;
 

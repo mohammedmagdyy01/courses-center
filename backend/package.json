@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:seed-admin": "tsx scripts/seed-admin.ts",
     "lint": "eslint .",
     "test": "echo \"Tests not configured yet\""
   },
