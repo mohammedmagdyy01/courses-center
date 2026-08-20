@@ -7,6 +7,10 @@ export class AuthRepository {
     return this.database.user.findUnique({ where: { email } });
   }
 
+  findById(id: string): Promise<User | null> {
+    return this.database.user.findUnique({ where: { id } });
+  }
+
   createUser(data: Pick<User, "name" | "email" | "passwordHash">): Promise<User> {
     return this.database.user.create({ data });
   }

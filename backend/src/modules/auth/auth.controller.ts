@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { AuthenticatedRequest } from "../../middleware/auth.js";
 import { AuthService } from "./auth.service.js";
 import { loginSchema, registerSchema } from "./auth.schemas.js";
 
@@ -15,5 +16,15 @@ export class AuthController {
     const input = loginSchema.parse(request.body);
     const result = await this.service.login(input);
     response.json(result);
+  };
+
+  me = async (request: Request, response: Response) => {
+    const authenticatedRequest = request as AuthenticatedRequest;
+    const user = await this.service.getCurrentUser(authenticatedRequest.user.sub);
+    response.json({ user });
+  };
+
+  logout = (_request: Request, response: Response) => {
+    response.sendStatus(204);
   };
 }

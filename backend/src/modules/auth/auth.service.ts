@@ -36,6 +36,17 @@ export class AuthService {
     return this.buildAuthResponse(user);
   }
 
+  async getCurrentUser(userId: string): Promise<PublicUser> {
+    const user = await this.repository.findById(userId);
+
+    if (!user || !user.isActive) {
+      throw new AppError(401, "User account is not available");
+    }
+
+    const { passwordHash: _passwordHash, ...publicUser } = user;
+    return publicUser;
+  }
+
   private buildAuthResponse(user: User) {
     const { passwordHash: _passwordHash, ...publicUser } = user;
 
