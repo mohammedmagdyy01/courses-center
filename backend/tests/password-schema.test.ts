@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { strongPasswordSchema } from "../src/modules/auth/password.js";
 import { createPaymentSchema, reviewPaymentSchema } from "../src/modules/payments/payments.schemas.js";
+import { updateProgressSchema } from "../src/modules/progress/progress.schemas.js";
 
 test("rejects a password without an uppercase letter", () => {
   assert.equal(strongPasswordSchema.safeParse("password123!").success, false);
@@ -36,4 +37,9 @@ test("accepts payment review decisions", () => {
     reviewPaymentSchema.safeParse({ status: "REJECTED", rejectionReason: "Unclear receipt" }).success,
     true,
   );
+});
+
+test("accepts lesson progress updates", () => {
+  assert.equal(updateProgressSchema.safeParse({ completed: true }).success, true);
+  assert.equal(updateProgressSchema.safeParse({ completed: "yes" }).success, false);
 });

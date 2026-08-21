@@ -50,6 +50,7 @@ model Course {
     category    Category     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
     trainer     User         @relation("CourseTrainer", fields: [trainerId], references: [id], onDelete: Restrict)
     enrollments Enrollment[]
+    lessons     Lesson[]
     createdAt   DateTime     @default(now())
     updatedAt   DateTime     @updatedAt
 
@@ -69,12 +70,13 @@ model Enrollment {
     id          String           @id @default(cuid())
     userId      String
     courseId    String
-    status      EnrollmentStatus @default(ACTIVE)
+    status      EnrollmentStatus @default(PENDING_PAYMENT)
     enrolledAt  DateTime         @default(now())
     completedAt DateTime?
     user        User             @relation("UserEnrollments", fields: [userId], references: [id], onDelete: Restrict)
     course      Course           @relation(fields: [courseId], references: [id], onDelete: Restrict)
     payments    Payment[]
+    progress    LessonProgress[]
 
     @@unique([userId, courseId])
     @@index([userId])
@@ -109,4 +111,34 @@ model Payment {
     @@unique([transactionRef])
     @@index([enrollmentId])
     @@index([status])
+}
+
+model Lesson {
+    id          String           @id @default(cuid())
+    courseId    String
+    title       String
+    description String?
+    contentUrl  String?
+    position    Int
+    isPublished Boolean          @default(false)
+    course      Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+    progress    LessonProgress[]
+    createdAt   DateTime         @default(now())
+    updatedAt   DateTime         @updatedAt
+
+    @@unique([courseId, position])
+    @@index([courseId])
+}
+
+model LessonProgress {
+    id           String     @id @default(cuid())
+    enrollmentId String
+    lessonId     String
+    completedAt  DateTime?
+    enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+    lesson       Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+    @@unique([enrollmentId, lessonId])
+    @@index([enrollmentId])
+    @@index([lessonId])
 }
