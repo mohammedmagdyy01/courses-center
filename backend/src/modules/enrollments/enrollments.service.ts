@@ -2,11 +2,15 @@ import { EnrollmentStatus, Prisma, UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { EnrollmentsRepository } from "./enrollments.repository.js";
 import { CreateEnrollmentInput, UpdateEnrollmentInput } from "./enrollments.schemas.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 
 export type EnrollmentActor = { sub: string; role: UserRole };
 
 export class EnrollmentsService {
-  constructor(private readonly repository: EnrollmentsRepository) {}
+  constructor(
+    private readonly repository: EnrollmentsRepository,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   list(actor: EnrollmentActor) {
     const where: Prisma.EnrollmentWhereInput =
@@ -46,7 +50,14 @@ export class EnrollmentsService {
       throw new AppError(409, "You are already enrolled in this course");
     }
 
-    return this.repository.create(actor.sub, input.courseId);
+    const enrollment = await this.repository.create(actor.sub, input.courseId);
+    await this.notifications.create({
+      userId: enrollment.course.trainer.id,
+      type: "ENROLLMENT_CREATED",
+      title: "New enrollment request",
+      message: `${enrollment.user.name} requested enrollment in ${enrollment.course.title}`,
+    });
+    return enrollment;
   }
 
   async update(id: string, actor: EnrollmentActor, input: UpdateEnrollmentInput) {

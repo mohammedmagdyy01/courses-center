@@ -12,6 +12,7 @@ import { categoriesRouter } from "./modules/categories/categories.routes.js";
 import { enrollmentsRouter } from "./modules/enrollments/enrollments.routes.js";
 import { paymentsRouter } from "./modules/payments/payments.routes.js";
 import { progressRouter } from "./modules/progress/progress.routes.js";
+import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
 
 export const app = express();
 
@@ -32,6 +33,7 @@ app.use("/api/categories", categoriesRouter);
 app.use("/api/enrollments", enrollmentsRouter);
 app.use("/api/payments", paymentsRouter);
 app.use("/api/progress", progressRouter);
+app.use("/api/notifications", notificationsRouter);
 
 app.use((_request, response) => {
   response.status(404).json({ message: "Route not found" });

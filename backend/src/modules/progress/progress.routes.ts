@@ -5,9 +5,10 @@ import { authenticate, authorize } from "../../middleware/auth.js";
 import { ProgressController } from "./progress.controller.js";
 import { ProgressRepository } from "./progress.repository.js";
 import { ProgressService } from "./progress.service.js";
+import { notificationsService } from "../notifications/notifications.routes.js";
 
 const progressRepository = new ProgressRepository(prisma);
-const progressService = new ProgressService(progressRepository);
+const progressService = new ProgressService(progressRepository, notificationsService);
 const progressController = new ProgressController(progressService);
 
 export const progressRouter = Router();

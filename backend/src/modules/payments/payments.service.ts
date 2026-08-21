@@ -2,11 +2,15 @@ import { Prisma, UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { PaymentsRepository, PaymentWithRelations } from "./payments.repository.js";
 import { CreatePaymentInput, ReviewPaymentInput } from "./payments.schemas.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 
 export type PaymentActor = { sub: string; role: UserRole };
 
 export class PaymentsService {
-  constructor(private readonly repository: PaymentsRepository) {}
+  constructor(
+    private readonly repository: PaymentsRepository,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   list(actor: PaymentActor) {
     const where: Prisma.PaymentWhereInput =
@@ -70,7 +74,17 @@ export class PaymentsService {
       throw new AppError(400, "Rejection reason is required");
     }
 
-    return this.repository.review(id, input.status, input.rejectionReason);
+    const reviewedPayment = await this.repository.review(id, input.status, input.rejectionReason);
+    await this.notifications.create({
+      userId: reviewedPayment.enrollment.user.id,
+      type: input.status === "VERIFIED" ? "PAYMENT_VERIFIED" : "PAYMENT_REJECTED",
+      title: input.status === "VERIFIED" ? "Payment verified" : "Payment rejected",
+      message:
+        input.status === "VERIFIED"
+          ? "Your payment was verified and your enrollment is now active."
+          : `Your payment was rejected: ${input.rejectionReason}`,
+    });
+    return reviewedPayment;
   }
 
   private canView(payment: PaymentWithRelations, actor: PaymentActor) {

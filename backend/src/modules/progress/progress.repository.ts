@@ -87,6 +87,11 @@ export class ProgressRepository {
         throw new Error("Lesson not found");
       }
 
+      const existingProgress = await transaction.lessonProgress.findUnique({
+        where: { enrollmentId_lessonId: { enrollmentId, lessonId } },
+        select: { completedAt: true },
+      });
+
       const progress = await transaction.lessonProgress.upsert({
         where: { enrollmentId_lessonId: { enrollmentId, lessonId } },
         create: { enrollmentId, lessonId, completedAt: completed ? new Date() : null },
@@ -112,7 +117,12 @@ export class ProgressRepository {
         });
       }
 
-      return { progress, lessonCount, completedCount };
+      return {
+        progress,
+        lessonCount,
+        completedCount,
+        wasAlreadyCompleted: existingProgress?.completedAt !== null && existingProgress?.completedAt !== undefined,
+      };
     });
   }
 }

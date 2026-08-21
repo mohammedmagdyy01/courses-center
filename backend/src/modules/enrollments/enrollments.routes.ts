@@ -5,9 +5,10 @@ import { authenticate, authorize } from "../../middleware/auth.js";
 import { EnrollmentsController } from "./enrollments.controller.js";
 import { EnrollmentsRepository } from "./enrollments.repository.js";
 import { EnrollmentsService } from "./enrollments.service.js";
+import { notificationsService } from "../notifications/notifications.routes.js";
 
 const enrollmentsRepository = new EnrollmentsRepository(prisma);
-const enrollmentsService = new EnrollmentsService(enrollmentsRepository);
+const enrollmentsService = new EnrollmentsService(enrollmentsRepository, notificationsService);
 const enrollmentsController = new EnrollmentsController(enrollmentsService);
 
 export const enrollmentsRouter = Router();

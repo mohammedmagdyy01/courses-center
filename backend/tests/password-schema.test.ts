@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { strongPasswordSchema } from "../src/modules/auth/password.js";
 import { createPaymentSchema, reviewPaymentSchema } from "../src/modules/payments/payments.schemas.js";
 import { updateProgressSchema } from "../src/modules/progress/progress.schemas.js";
+import { notificationIdSchema } from "../src/modules/notifications/notifications.schemas.js";
 
 test("rejects a password without an uppercase letter", () => {
   assert.equal(strongPasswordSchema.safeParse("password123!").success, false);
@@ -42,4 +43,9 @@ test("accepts payment review decisions", () => {
 test("accepts lesson progress updates", () => {
   assert.equal(updateProgressSchema.safeParse({ completed: true }).success, true);
   assert.equal(updateProgressSchema.safeParse({ completed: "yes" }).success, false);
+});
+
+test("validates notification identifiers", () => {
+  assert.equal(notificationIdSchema.safeParse({ id: "notification-id" }).success, true);
+  assert.equal(notificationIdSchema.safeParse({ id: "" }).success, false);
 });

@@ -1,6 +1,7 @@
 import { UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { ProgressRepository, LessonWithCourse } from "./progress.repository.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import {
   CreateLessonInput,
   UpdateLessonInput,
@@ -10,7 +11,10 @@ import {
 export type ProgressActor = { sub: string; role: UserRole };
 
 export class ProgressService {
-  constructor(private readonly repository: ProgressRepository) {}
+  constructor(
+    private readonly repository: ProgressRepository,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async listLessons(courseId: string, actor: ProgressActor) {
     await this.ensureCourseExists(courseId);
@@ -60,6 +64,15 @@ export class ProgressService {
     const progressPercentage = result.lessonCount
       ? Math.round((result.completedCount / result.lessonCount) * 100)
       : 0;
+
+    if (progressPercentage === 100 && input.completed && !result.wasAlreadyCompleted) {
+      await this.notifications.create({
+        userId: actor.sub,
+        type: "COURSE_COMPLETED",
+        title: "Course completed",
+        message: "You completed all lessons in this course.",
+      });
+    }
 
     return { ...result, progressPercentage };
   }
