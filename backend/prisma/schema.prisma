@@ -59,6 +59,7 @@ model Course {
 }
 
 enum EnrollmentStatus {
+    PENDING_PAYMENT
     ACTIVE
     COMPLETED
     CANCELLED
@@ -73,9 +74,39 @@ model Enrollment {
     completedAt DateTime?
     user        User             @relation("UserEnrollments", fields: [userId], references: [id], onDelete: Restrict)
     course      Course           @relation(fields: [courseId], references: [id], onDelete: Restrict)
+    payments    Payment[]
 
     @@unique([userId, courseId])
     @@index([userId])
     @@index([courseId])
+    @@index([status])
+}
+
+enum PaymentStatus {
+    PENDING
+    VERIFIED
+    REJECTED
+}
+
+enum PaymentMethod {
+    MANUAL_TRANSFER
+}
+
+model Payment {
+    id              String        @id @default(cuid())
+    enrollmentId    String
+    amount          Decimal       @db.Decimal(10, 2)
+    method          PaymentMethod @default(MANUAL_TRANSFER)
+    status          PaymentStatus @default(PENDING)
+    transactionRef  String
+    proofUrl        String?
+    rejectionReason String?
+    reviewedAt      DateTime?
+    createdAt       DateTime      @default(now())
+    updatedAt       DateTime      @updatedAt
+    enrollment      Enrollment    @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+
+    @@unique([transactionRef])
+    @@index([enrollmentId])
     @@index([status])
 }

@@ -1,4 +1,4 @@
-import { Prisma, PrismaClient, UserRole } from "@prisma/client";
+import { EnrollmentStatus, Prisma, PrismaClient, UserRole } from "@prisma/client";
 
 const enrollmentInclude = {
   user: { select: { id: true, name: true, email: true } },
@@ -49,12 +49,12 @@ export class EnrollmentsRepository {
 
   create(userId: string, courseId: string): Promise<EnrollmentWithRelations> {
     return this.database.enrollment.create({
-      data: { userId, courseId },
+      data: { userId, courseId, status: "PENDING_PAYMENT" },
       include: enrollmentInclude,
     });
   }
 
-  updateStatus(id: string, status: "ACTIVE" | "COMPLETED" | "CANCELLED") {
+  updateStatus(id: string, status: EnrollmentStatus) {
     return this.database.enrollment.update({
       where: { id },
       data: {
