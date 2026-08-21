@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { strongPasswordSchema } from "../auth/password.js";
 
 export const createTrainerSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email().toLowerCase(),
-  temporaryPassword: z.string().min(8).max(72),
+  temporaryPassword: strongPasswordSchema,
 });
 
 export const updateTrainerSchema = z

@@ -7,6 +7,9 @@ import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
+import { coursesRouter } from "./modules/courses/courses.routes.js";
+import { categoriesRouter } from "./modules/categories/categories.routes.js";
+import { enrollmentsRouter } from "./modules/enrollments/enrollments.routes.js";
 
 export const app = express();
 
@@ -22,6 +25,9 @@ app.get("/health", (_request, response) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api/admin", usersRouter);
+app.use("/api/courses", coursesRouter);
+app.use("/api/categories", categoriesRouter);
+app.use("/api/enrollments", enrollmentsRouter);
 
 app.use((_request, response) => {
   response.status(404).json({ message: "Route not found" });

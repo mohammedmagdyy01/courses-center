@@ -2,12 +2,12 @@ import { UserRole } from "@prisma/client";
 import { z } from "zod";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/lib/prisma.js";
-import { hashPassword } from "../src/modules/auth/password.js";
+import { hashPassword, strongPasswordSchema } from "../src/modules/auth/password.js";
 
 const adminSchema = z.object({
   ADMIN_NAME: z.string().trim().min(2).max(100),
   ADMIN_EMAIL: z.string().trim().email().toLowerCase(),
-  ADMIN_PASSWORD: z.string().min(8).max(72),
+  ADMIN_PASSWORD: strongPasswordSchema,
 });
 
 const adminInput = adminSchema.parse(process.env);

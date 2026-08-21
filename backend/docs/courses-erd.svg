@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="760" viewBox="0 0 1000 760" style="max-width: 100%; height: auto; display: block;">
+  <defs>
+    <style>
+      .bg { fill: #f4f1ea; }
+      .entity { fill: #fffdf8; stroke: #1f2933; stroke-width: 2; }
+      .head { fill: #173f5f; }
+      .head-text { fill: #ffffff; font: 700 22px Georgia, serif; }
+      .field { fill: #1f2933; font: 16px 'Segoe UI', sans-serif; }
+      .muted { fill: #52606d; font: 14px 'Segoe UI', sans-serif; }
+      .line { stroke: #d06b3c; stroke-width: 3; fill: none; }
+      .label { fill: #8c3f24; font: 700 15px 'Segoe UI', sans-serif; }
+      .title { fill: #173f5f; font: 700 34px Georgia, serif; }
+      .subtitle { fill: #52606d; font: 16px 'Segoe UI', sans-serif; }
+    </style>
+  </defs>
+  <rect class="bg" width="1200" height="760" />
+  <text class="title" x="60" y="62">Courses Center ERD</text>
+  <text class="subtitle" x="60" y="91">Current Prisma data model</text>
+
+  <path class="line" d="M 270 350 C 320 350, 305 210, 350 210" />
+  <path class="line" d="M 690 210 C 735 210, 720 350, 730 350" />
+  <text class="label" x="285" y="300">trainerId</text>
+  <text class="label" x="700" y="300">categoryId</text>
+  <text class="label" x="300" y="338">1</text>
+  <text class="label" x="320" y="230">N</text>
+  <text class="label" x="705" y="230">N</text>
+  <text class="label" x="720" y="338">1</text>
+
+  <g transform="translate(30 150)">
+    <rect class="entity" width="240" height="400" rx="4" />
+    <rect class="head" width="240" height="58" rx="4" />
+    <text class="head-text" x="20" y="37">User</text>
+    <text class="muted" x="20" y="83">role = TRAINER</text>
+    <text class="field" x="20" y="120">PK  id: String</text>
+    <text class="field" x="20" y="151">name: String</text>
+    <text class="field" x="20" y="182">email: String unique</text>
+    <text class="field" x="20" y="213">role: UserRole</text>
+    <text class="field" x="20" y="244">isActive: Boolean</text>
+    <text class="field" x="20" y="275">mustChangePassword: Boolean</text>
+    <text class="field" x="20" y="306">createdAt: DateTime</text>
+    <text class="field" x="20" y="337">updatedAt: DateTime</text>
+    <text class="field" x="20" y="374">courses: Course[]</text>
+  </g>
+
+  <g transform="translate(350 150)">
+    <rect class="entity" width="340" height="430" rx="4" />
+    <rect class="head" width="340" height="58" rx="4" />
+    <text class="head-text" x="20" y="37">Course</text>
+    <text class="field" x="20" y="95">PK  id: String</text>
+    <text class="field" x="20" y="126">title: String</text>
+    <text class="field" x="20" y="157">description: String?</text>
+    <text class="field" x="20" y="188">price: Decimal(10,2)</text>
+    <text class="field" x="20" y="219">isPublished: Boolean</text>
+    <text class="field" x="20" y="250">FK  categoryId: String</text>
+    <text class="field" x="20" y="281">FK  trainerId: String</text>
+    <text class="field" x="20" y="312">createdAt: DateTime</text>
+    <text class="field" x="20" y="343">updatedAt: DateTime</text>
+    <text class="muted" x="20" y="388">category: Category</text>
+    <text class="muted" x="20" y="413">trainer: User</text>
+  </g>
+
+  <g transform="translate(730 150)">
+    <rect class="entity" width="240" height="270" rx="4" />
+    <rect class="head" width="240" height="58" rx="4" />
+    <text class="head-text" x="20" y="37">Category</text>
+    <text class="field" x="20" y="100">PK  id: String</text>
+    <text class="field" x="20" y="131">name: String unique</text>
+    <text class="field" x="20" y="162">createdAt: DateTime</text>
+    <text class="field" x="20" y="193">updatedAt: DateTime</text>
+    <text class="field" x="20" y="235">courses: Course[]</text>
+  </g>
+
+  <text class="subtitle" x="60" y="650">Course requires one active Trainer and one Category. A Trainer or Category cannot be deleted while linked to courses.</text>
+</svg>
