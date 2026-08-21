@@ -1,7 +1,7 @@
 import { User } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { AuthRepository } from "./auth.repository.js";
-import { LoginInput, RegisterInput } from "./auth.schemas.js";
+import { ChangePasswordInput, LoginInput, RegisterInput } from "./auth.schemas.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { createAccessToken } from "./token.js";
 import { PublicUser, toPublicUser } from "../users/user.mapper.js";
@@ -43,6 +43,21 @@ export class AuthService {
     }
 
     return toPublicUser(user);
+  }
+
+  async changePassword(userId: string, input: ChangePasswordInput): Promise<PublicUser> {
+    const user = await this.repository.findById(userId);
+    const passwordIsValid = user ? await verifyPassword(input.currentPassword, user.passwordHash) : false;
+
+    if (!user || !user.isActive || !passwordIsValid) {
+      throw new AppError(400, "Current password is incorrect");
+    }
+
+    const updatedUser = await this.repository.updatePassword(
+      userId,
+      await hashPassword(input.newPassword),
+    );
+    return toPublicUser(updatedUser);
   }
 
   private buildAuthResponse(user: User) {

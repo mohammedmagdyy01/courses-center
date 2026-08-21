@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { AuthenticatedRequest } from "../../middleware/auth.js";
 import { AuthService } from "./auth.service.js";
-import { loginSchema, registerSchema } from "./auth.schemas.js";
+import { changePasswordSchema, loginSchema, registerSchema } from "./auth.schemas.js";
 
 export class AuthController {
   constructor(private readonly service: AuthService) {}
@@ -21,6 +21,13 @@ export class AuthController {
   me = async (request: Request, response: Response) => {
     const authenticatedRequest = request as AuthenticatedRequest;
     const user = await this.service.getCurrentUser(authenticatedRequest.user.sub);
+    response.json({ user });
+  };
+
+  changePassword = async (request: Request, response: Response) => {
+    const authenticatedRequest = request as AuthenticatedRequest;
+    const input = changePasswordSchema.parse(request.body);
+    const user = await this.service.changePassword(authenticatedRequest.user.sub, input);
     response.json({ user });
   };
 

@@ -16,4 +16,11 @@ export class AuthRepository {
   ): Promise<User> {
     return this.database.user.create({ data });
   }
+
+  updatePassword(id: string, passwordHash: string): Promise<User> {
+    return this.database.user.update({
+      where: { id },
+      data: { passwordHash, mustChangePassword: false },
+    });
+  }
 }

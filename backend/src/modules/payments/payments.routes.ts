@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { UserRole } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
-import { authenticate, authorize } from "../../middleware/auth.js";
+import { authenticate, authorize, requirePasswordChangeCleared } from "../../middleware/auth.js";
 import { PaymentsController } from "./payments.controller.js";
 import { PaymentsRepository } from "./payments.repository.js";
 import { PaymentsService } from "./payments.service.js";
@@ -13,7 +13,7 @@ const paymentsController = new PaymentsController(paymentsService);
 
 export const paymentsRouter = Router();
 
-paymentsRouter.use(authenticate);
+paymentsRouter.use(authenticate, requirePasswordChangeCleared);
 paymentsRouter.get("/", paymentsController.list);
 paymentsRouter.get("/:id", paymentsController.getById);
 paymentsRouter.post("/", authorize(UserRole.USER), paymentsController.create);

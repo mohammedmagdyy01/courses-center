@@ -14,4 +14,5 @@ export const authRouter = Router();
 authRouter.post("/register", authController.register);
 authRouter.post("/login", authController.login);
 authRouter.get("/me", authenticate, authController.me);
+authRouter.post("/change-password", authenticate, authController.changePassword);
 authRouter.post("/logout", authenticate, authController.logout);

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../../lib/prisma.js";
-import { authenticate } from "../../middleware/auth.js";
+import { authenticate, requirePasswordChangeCleared } from "../../middleware/auth.js";
 import { NotificationsController } from "./notifications.controller.js";
 import { NotificationsRepository } from "./notifications.repository.js";
 import { NotificationsService } from "./notifications.service.js";
@@ -11,7 +11,7 @@ const notificationsController = new NotificationsController(notificationsService
 
 export const notificationsRouter = Router();
 
-notificationsRouter.use(authenticate);
+notificationsRouter.use(authenticate, requirePasswordChangeCleared);
 notificationsRouter.get("/", notificationsController.list);
 notificationsRouter.patch("/:id/read", notificationsController.markRead);
 notificationsRouter.patch("/read-all", notificationsController.markAllRead);

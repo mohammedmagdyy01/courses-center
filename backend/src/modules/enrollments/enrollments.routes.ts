@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { UserRole } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
-import { authenticate, authorize } from "../../middleware/auth.js";
+import { authenticate, authorize, requirePasswordChangeCleared } from "../../middleware/auth.js";
 import { EnrollmentsController } from "./enrollments.controller.js";
 import { EnrollmentsRepository } from "./enrollments.repository.js";
 import { EnrollmentsService } from "./enrollments.service.js";
@@ -13,7 +13,7 @@ const enrollmentsController = new EnrollmentsController(enrollmentsService);
 
 export const enrollmentsRouter = Router();
 
-enrollmentsRouter.use(authenticate);
+enrollmentsRouter.use(authenticate, requirePasswordChangeCleared);
 enrollmentsRouter.get("/", enrollmentsController.list);
 enrollmentsRouter.get("/:id", enrollmentsController.getById);
 enrollmentsRouter.post("/", authorize(UserRole.USER), enrollmentsController.create);

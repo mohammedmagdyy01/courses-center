@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { strongPasswordSchema } from "../src/modules/auth/password.js";
+import { changePasswordSchema } from "../src/modules/auth/auth.schemas.js";
 import { createPaymentSchema, reviewPaymentSchema } from "../src/modules/payments/payments.schemas.js";
 import { updateProgressSchema } from "../src/modules/progress/progress.schemas.js";
 import { notificationIdSchema } from "../src/modules/notifications/notifications.schemas.js";
@@ -48,4 +49,21 @@ test("accepts lesson progress updates", () => {
 test("validates notification identifiers", () => {
   assert.equal(notificationIdSchema.safeParse({ id: "notification-id" }).success, true);
   assert.equal(notificationIdSchema.safeParse({ id: "" }).success, false);
+});
+
+test("requires a different strong password when changing password", () => {
+  assert.equal(
+    changePasswordSchema.safeParse({
+      currentPassword: "Password123!",
+      newPassword: "NewPassword123!",
+    }).success,
+    true,
+  );
+  assert.equal(
+    changePasswordSchema.safeParse({
+      currentPassword: "Password123!",
+      newPassword: "Password123!",
+    }).success,
+    false,
+  );
 });
