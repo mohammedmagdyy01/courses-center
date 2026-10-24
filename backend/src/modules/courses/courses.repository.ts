@@ -12,12 +12,18 @@ export type CourseWithRelations = Prisma.CourseGetPayload<{
 export class CoursesRepository {
   constructor(private readonly database: PrismaClient) {}
 
-  findMany(where: Prisma.CourseWhereInput): Promise<CourseWithRelations[]> {
-    return this.database.course.findMany({
-      where,
-      include: courseInclude,
-      orderBy: { createdAt: "desc" },
-    });
+  findMany(where: Prisma.CourseWhereInput, page: number, pageSize: number, search: string) {
+    const searchWhere = search ? { OR: [{ title: { contains: search, mode: "insensitive" as const } }, { description: { contains: search, mode: "insensitive" as const } }] } : {};
+    return Promise.all([
+      this.database.course.findMany({
+        where: { AND: [where, searchWhere] },
+        include: courseInclude,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.database.course.count({ where: { AND: [where, searchWhere] } }),
+    ]).then(([courses, total]) => ({ courses, total }));
   }
 
   findById(id: string): Promise<CourseWithRelations | null> {
@@ -38,7 +44,9 @@ export class CoursesRepository {
   create(data: {
     title: string;
     description?: string | null;
+    originalPrice?: number | null;
     price: number;
+    discountPercent?: number;
     categoryId: string;
     trainerId: string;
     isPublished?: boolean;
@@ -47,7 +55,9 @@ export class CoursesRepository {
       data: {
         title: data.title,
         description: data.description,
+        originalPrice: data.originalPrice === null || data.originalPrice === undefined ? undefined : new Prisma.Decimal(data.originalPrice),
         price: new Prisma.Decimal(data.price),
+        discountPercent: data.discountPercent ?? 0,
         isPublished: data.isPublished,
         category: { connect: { id: data.categoryId } },
         trainer: { connect: { id: data.trainerId } },
@@ -62,18 +72,22 @@ export class CoursesRepository {
       title?: string;
       description?: string | null;
       price?: number;
+      originalPrice?: number | null;
+      discountPercent?: number;
       categoryId?: string;
       trainerId?: string;
       isPublished?: boolean;
     },
   ): Promise<CourseWithRelations> {
-    const { categoryId, trainerId, price, ...fields } = data;
+    const { categoryId, trainerId, price, originalPrice, discountPercent, ...fields } = data;
 
     return this.database.course.update({
       where: { id },
       data: {
         ...fields,
         ...(price !== undefined ? { price: new Prisma.Decimal(price) } : {}),
+        ...(originalPrice !== undefined ? { originalPrice: originalPrice === null ? null : new Prisma.Decimal(originalPrice) } : {}),
+        ...(discountPercent !== undefined ? { discountPercent } : {}),
         ...(categoryId ? { category: { connect: { id: categoryId } } } : {}),
         ...(trainerId ? { trainer: { connect: { id: trainerId } } } : {}),
       },

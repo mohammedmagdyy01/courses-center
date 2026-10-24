@@ -1,0 +1,2 @@
+ALTER TABLE "LessonProgress"
+ADD COLUMN "watchedSeconds" DOUBLE PRECISION NOT NULL DEFAULT 0;

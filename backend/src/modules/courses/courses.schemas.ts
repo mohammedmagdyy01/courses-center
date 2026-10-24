@@ -6,6 +6,7 @@ const courseFields = {
   price: z.number().finite().nonnegative().refine((value) => /^\d+(\.\d{1,2})?$/.test(String(value)), {
     message: "Price must have at most two decimal places",
   }),
+  discountPercent: z.number().int().min(0).max(100).default(0),
   categoryId: z.string().min(1),
   trainerId: z.string().min(1).optional(),
   isPublished: z.boolean().optional(),
@@ -18,6 +19,7 @@ export const updateCourseSchema = z
     title: courseFields.title.optional(),
     description: courseFields.description,
     price: courseFields.price.optional(),
+    discountPercent: courseFields.discountPercent.optional(),
     categoryId: courseFields.categoryId.optional(),
     trainerId: courseFields.trainerId,
     isPublished: courseFields.isPublished,

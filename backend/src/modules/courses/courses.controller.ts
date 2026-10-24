@@ -2,14 +2,16 @@ import { Request, Response } from "express";
 import { AuthenticatedRequest } from "../../middleware/auth.js";
 import { CoursesService } from "./courses.service.js";
 import { createCourseSchema, updateCourseSchema } from "./courses.schemas.js";
+import { getPagination, paginationQuerySchema } from "../../utils/pagination.js";
 
 export class CoursesController {
   constructor(private readonly service: CoursesService) {}
 
   list = async (request: Request, response: Response) => {
     const actor = (request as AuthenticatedRequest).user;
-    const courses = await this.service.list(actor);
-    response.json({ courses });
+    const query = paginationQuerySchema.parse(request.query);
+    const result = await this.service.list(actor, query.page, query.pageSize, query.search);
+    response.json({ courses: result.courses, pagination: getPagination(query.page, query.pageSize, result.total) });
   };
 
   getById = async (request: Request, response: Response) => {

@@ -2,11 +2,14 @@ export type ProgressLesson = {
   id: string;
   title: string;
   position: number;
+  contentUrl: string | null;
+  videoPublicId?: string | null;
 };
 
 export type ProgressEnrollmentCourse = {
   id: string;
   title: string;
+  lessons: ProgressLesson[];
 };
 
 export type ProgressItem = {
@@ -22,6 +25,7 @@ export type ProgressItem = {
     enrollmentId: string;
     lessonId: string;
     completedAt: string | null;
+    watchedSeconds: number;
     lesson: ProgressLesson;
   }>;
 };

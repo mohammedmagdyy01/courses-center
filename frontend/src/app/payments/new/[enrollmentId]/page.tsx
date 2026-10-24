@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { formatPrice } from "@/services/courses";
-import { createPayment } from "@/services/payments";
+import { createPayment, getPaymentMethods, uploadPaymentProof } from "@/services/payments";
 import { getEnrollments } from "@/services/enrollments";
 import { Enrollment } from "@/types/enrollment";
+import { PaymentMethodOption } from "@/types/payment";
 
 export default function PaymentSubmitPage() {
   const params = useParams<{ enrollmentId: string }>();
@@ -19,6 +20,11 @@ export default function PaymentSubmitPage() {
 
   const [transactionRef, setTransactionRef] = useState("");
   const [proofUrl, setProofUrl] = useState("");
+  const [proofPublicId, setProofPublicId] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [methods, setMethods] = useState<PaymentMethodOption[]>([]);
+  const [selectedAccountId, setSelectedAccountId] = useState("");
 
   useEffect(() => {
     async function load() {
@@ -39,6 +45,18 @@ export default function PaymentSubmitPage() {
         }
 
         setEnrollment(found);
+        let paymentMethods: PaymentMethodOption[];
+        try {
+          paymentMethods = await getPaymentMethods(found.id);
+        } catch (methodsError) {
+          throw new Error(
+            methodsError instanceof Error
+              ? `Failed to load payment methods: ${methodsError.message}`
+              : "Failed to load payment methods",
+          );
+        }
+        setMethods(paymentMethods);
+        if (paymentMethods[0]) setSelectedAccountId(paymentMethods[0].id);
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Failed to load enrollment");
       } finally {
@@ -56,10 +74,21 @@ export default function PaymentSubmitPage() {
     setSubmitting(true);
 
     try {
+      let uploadedProofUrl = proofUrl;
+      if (proofFile) {
+        setUploadingProof(true);
+        const uploadedProof = await uploadPaymentProof(proofFile);
+        uploadedProofUrl = uploadedProof.proofUrl;
+        setProofPublicId(uploadedProof.proofId);
+        setProofUrl(uploadedProofUrl);
+      }
       await createPayment({
         enrollmentId: enrollment!.id,
+        platformPaymentAccountId: selectedAccountId,
+        method: methods.find((method) => method.id === selectedAccountId)?.method ?? "MANUAL_TRANSFER",
         transactionRef,
-        proofUrl: proofUrl || null,
+        proofUrl: uploadedProofUrl || null,
+        proofPublicId: proofPublicId || null,
       });
 
       setSuccess("Payment submitted successfully! Awaiting admin review.");
@@ -69,6 +98,7 @@ export default function PaymentSubmitPage() {
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Payment submission failed");
     } finally {
+      setUploadingProof(false);
       setSubmitting(false);
     }
   }
@@ -123,6 +153,37 @@ export default function PaymentSubmitPage() {
 
           <form className="space-y-5" onSubmit={handleSubmit}>
             <div>
+              <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="paymentMethod">
+                Payment method *
+              </label>
+              <select
+                id="paymentMethod"
+                value={selectedAccountId}
+                onChange={(event) => setSelectedAccountId(event.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-slate-900 outline-none transition focus:border-cyan-500 focus:bg-white"
+                required
+              >
+                {methods.map((method) => <option key={method.id} value={method.id}>{method.label}</option>)}
+              </select>
+            </div>
+
+            {methods.find((method) => method.id === selectedAccountId) && (
+              <div className="rounded-2xl border border-cyan-200 bg-cyan-50 p-4 text-sm text-cyan-900">
+                <p className="font-semibold">Transfer to the platform account</p>
+                {Object.entries(methods.find((method) => method.id === selectedAccountId)?.instructions ?? {}).map(([key, value]) => value && (
+                  <p key={key} className="mt-1"><span className="font-medium">{key.replace(/([A-Z])/g, " $1")}:</span> {value}</p>
+                ))}
+                {!Object.values(methods.find((method) => method.id === selectedAccountId)?.instructions ?? {}).some(Boolean) && <p className="mt-1">Payment details are not configured yet. Contact platform support.</p>}
+              </div>
+            )}
+
+            {methods.length === 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                The platform has not configured a payment account yet. Please contact platform support or try again later.
+              </div>
+            )}
+
+            <div>
               <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="transactionRef">
                 Transaction Reference *
               </label>
@@ -141,19 +202,19 @@ export default function PaymentSubmitPage() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="proofUrl">
-                Payment Proof URL (optional)
+              <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="proofFile">
+                Payment screenshot *
               </label>
               <input
-                id="proofUrl"
-                type="url"
-                value={proofUrl}
-                onChange={(event) => setProofUrl(event.target.value)}
+                id="proofFile"
+                type="file"
+                accept="image/*"
+                onChange={(event) => setProofFile(event.target.files?.[0] ?? null)}
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-slate-900 outline-none transition focus:border-cyan-500 focus:bg-white"
-                placeholder="https://example.com/proof.png"
+                required={!proofUrl}
               />
               <p className="mt-1 text-xs text-slate-500">
-                Link to screenshot or proof of payment (e.g., from Google Drive)
+                Upload a clear screenshot of your completed transfer. Maximum size: 10MB.
               </p>
             </div>
 
@@ -172,16 +233,16 @@ export default function PaymentSubmitPage() {
             <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
               <p className="font-semibold">How to pay:</p>
               <p className="mt-1">
-                Send {formatPrice(enrollment.course.price)} to the trainer&apos;s account, then submit the transaction reference.
+                Send {formatPrice(enrollment.course.price)} to the selected platform account. Access is activated only after the platform confirms the transfer in its account records.
               </p>
             </div>
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || methods.length === 0}
               className="w-full rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {submitting ? "Submitting..." : "Submit payment"}
+              {submitting || uploadingProof ? "Uploading proof..." : "Submit payment"}
             </button>
           </form>
         </div>

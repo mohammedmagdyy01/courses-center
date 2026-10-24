@@ -1,0 +1,60 @@
+# Production Operations Runbook
+
+## Release Checklist
+
+- Deploy a tested commit to staging first and verify login, registration, course enrollment, payment review, trainer payout, payout confirmation, and payout dispute resolution.
+- Apply migrations with `npx prisma migrate deploy` from the backend release job. Do not run `migrate dev` against production.
+- Keep `DATABASE_URL` and `DIRECT_URL` in the hosting provider's secret store. Use a least-privilege database role for the runtime application where the hosting/database setup permits it.
+- Set `NODE_ENV=production`, a long random `JWT_SECRET`, the exact HTTPS `FRONTEND_URL`, and `NEXT_PUBLIC_API_URL` for the deployed API.
+- Configure `RESEND_API_KEY` and a verified `EMAIL_FROM` domain. Verify an admin invite and password reset arrive at their intended mailbox.
+- Configure all Cloudinary credentials in the secret store. Verify authenticated lesson video delivery, signed URL expiry, and payment-proof access as admin versus trainer/student.
+- Configure HTTPS at the edge. Confirm the access-token cookie uses `Secure`, `HttpOnly`, and the intended `SameSite` policy for the deployed frontend/API domains.
+- Confirm CORS allows only the production frontend origin and credentials.
+- Set a production commission rate and at least one active platform collection account before accepting payments.
+- Course prices are confirmed as EGP. Keep the platform currency fixed as EGP; the app does not perform exchange-rate conversions.
+- Run frontend lint/build, backend build/unit tests, and integration tests against a disposable PostgreSQL database before release.
+- Verify `/health` and `/ready` after deployment. `/ready` checks database connectivity and should be used by the hosting platform's readiness probe.
+
+## Payment Operations
+
+- Match each incoming transfer against the platform account statement. An uploaded receipt image and transaction reference are supporting evidence, not proof of settlement by themselves.
+- Approve student access only after the platform account shows the funds received.
+- Confirm the course price, snapshotted commission, platform share, and trainer net in payment review.
+- Before recording a trainer payout, execute the transfer outside the app and retain its bank/payment reference. Recording a payout reserves the balance; it does not initiate a bank transfer.
+- The trainer must confirm receipt. If the trainer disputes it, compare the platform transfer record and trainer destination details, then resolve as verified or cancel only when the transfer was returned/not sent. Add a clear resolution note.
+- A cancelled payout releases the reserved trainer balance. Never cancel merely to clear a queue if money may still arrive.
+- Send the full refund outside the app first. Then an admin records the refund reference and reason in payment review. The app marks the payment refunded, cancels access, records the refund, and reverses the trainer's net earnings atomically.
+- If the trainer's share was already paid, the trainer balance becomes negative and is offset against future earnings. Verify this treatment is allowed by the trainer agreement and local law before production use.
+- A refunded course can be purchased again; the existing cancelled enrollment is reopened with progress reset, while its original payment/refund audit records remain intact.
+
+## Backup and Restore
+
+Use the database provider's managed backups or a protected machine with PostgreSQL client utilities installed. Store backups encrypted, restrict access, and keep them outside the application host. Do not put database URLs/passwords in command history, source control, or logs.
+
+Example custom-format backup:
+
+```powershell
+pg_dump --format=custom --no-owner --file="$env:BACKUP_DIR/courses-center-$(Get-Date -Format yyyyMMdd-HHmmss).dump" $env:DATABASE_URL
+```
+
+Example restore to a separate recovery database:
+
+```powershell
+pg_restore --clean --if-exists --no-owner --dbname=$env:RESTORE_DATABASE_URL "$env:BACKUP_FILE"
+```
+
+A backup is not considered verified until it has been restored into an isolated database and the restored application passes its smoke checks. Define a retention period and recovery-point/recovery-time objectives before launch. Never test restore against the production database.
+
+## Monitoring and Incident Response
+
+- Collect structured backend error logs and request IDs centrally; alert on sustained 5xx errors, `/ready` failures, email delivery failures, and Cloudinary upload/signing failures.
+- Keep secrets and invitation/reset tokens out of logs. Treat transaction references and payout notes as financial data with restricted access.
+- For a suspected fraudulent payment, leave the payment pending, verify the platform bank statement, and preserve the receipt/reference. Do not unlock the enrollment based only on a screenshot.
+- For payout disputes, preserve the transfer reference and bank trace, keep the payout reserved while investigated, and document the admin's resolution.
+- Record who reviewed or resolved each financial event and when. Periodically reconcile verified payments, platform commission, trainer net balances, recorded payouts, and cancelled payouts against external account statements.
+
+## Required Business Decisions
+
+- Confirm the platform commission rate and whether payment-provider/bank fees are deducted from the platform share or trainer share.
+- Confirm payout cadence, minimum payout amount, dispute response time, and responsibility for transfer fees. MVP refunds are full refunds only; partial refunds are not implemented.
+- Confirm the legal/accounting requirements for collecting funds for trainers in the operating jurisdiction. These are business/legal decisions, not application defaults.

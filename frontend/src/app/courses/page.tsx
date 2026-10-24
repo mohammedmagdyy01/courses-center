@@ -4,17 +4,22 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatPrice, getCourseImage, getCourses, getCourseSummary } from "@/services/courses";
 import { Course } from "@/types/course";
+import { PaginationControls } from "@/components/pagination-controls";
 
 export default function CoursesPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
 
   useEffect(() => {
     async function loadCourses() {
       try {
-        const data = await getCourses();
-        setCourses(data.filter((course) => course.isPublished));
+        const data = await getCourses({ page, search });
+        setCourses(data.courses.filter((course) => course.isPublished));
+        setTotalPages(data.pagination?.totalPages ?? 1);
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Failed to load courses");
       } finally {
@@ -23,7 +28,7 @@ export default function CoursesPage() {
     }
 
     loadCourses();
-  }, []);
+  }, [page, search]);
 
   if (loading) {
     return (
@@ -61,6 +66,10 @@ export default function CoursesPage() {
           </Link>
         </div>
 
+        <form className="mb-6 flex gap-3" onSubmit={(event) => { event.preventDefault(); setPage(1); }}>
+          <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search courses..." className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-500" />
+        </form>
+
         {courses.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
             No published courses yet.
@@ -83,7 +92,12 @@ export default function CoursesPage() {
                 <div className="p-5">
                   <div className="mb-3 flex items-start justify-between gap-3">
                     <h2 className="text-xl font-bold text-slate-900">{course.title}</h2>
-                    <span className="whitespace-nowrap text-lg font-bold text-cyan-700">
+                    <span className="whitespace-nowrap text-right text-lg font-bold text-cyan-700">
+                      {course.originalPrice && course.discountPercent > 0 && (
+                        <span className="mr-2 text-sm font-medium text-slate-400 line-through">
+                          {formatPrice(course.originalPrice)}
+                        </span>
+                      )}
                       {formatPrice(course.price)}
                     </span>
                   </div>
@@ -105,6 +119,7 @@ export default function CoursesPage() {
             ))}
           </div>
         )}
+        <PaginationControls page={page} totalPages={totalPages} onPageChange={setPage} />
       </div>
     </main>
   );

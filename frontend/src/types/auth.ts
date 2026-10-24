@@ -12,8 +12,8 @@ export type PublicUser = {
 };
 
 export type AuthResponse = {
-  user: PublicUser;
-  accessToken: string;
+  user?: PublicUser;
+  email?: string;
 };
 
 export type LoginPayload = {

@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { getTrainerStats, getTrainerCourses, getTrainerPayments } from "@/services/trainer";
+import { getTrainerStats } from "@/services/trainer";
 import { TrainerStats } from "@/types/trainer";
 import { getCurrentUser } from "@/services/auth";
 import { PublicUser } from "@/types/auth";
+import { formatEgp } from "@/lib/currency";
 
 export default function TrainerDashboard() {
   const [stats, setStats] = useState<TrainerStats | null>(null);
@@ -94,11 +95,11 @@ export default function TrainerDashboard() {
           </div>
 
           <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-            <p className="text-sm uppercase tracking-widest text-amber-600">Revenue</p>
+            <p className="text-sm uppercase tracking-widest text-amber-600">Trainer earnings</p>
             <p className="mt-2 text-3xl font-bold text-slate-900">
-              ${stats?.totalRevenue.toFixed(2)}
+              {formatEgp(stats?.totalRevenue ?? 0)}
             </p>
-            <p className="mt-1 text-xs text-slate-500">Verified payments</p>
+            <p className="mt-1 text-xs text-slate-500">Net share from verified payments</p>
           </div>
 
           <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
@@ -120,6 +121,15 @@ export default function TrainerDashboard() {
           </Link>
 
           <Link
+            href="/trainer/courses"
+            className="rounded-2xl border-2 border-transparent bg-white p-6 shadow-sm ring-1 ring-slate-200 transition hover:border-sky-500 hover:shadow-md"
+          >
+            <p className="text-sm uppercase tracking-[0.2em] text-sky-600">Content</p>
+            <p className="mt-2 text-2xl font-bold text-slate-900">Upload Videos</p>
+            <p className="mt-1 text-xs text-slate-500">Manage lessons and Cloudinary videos</p>
+          </Link>
+
+          <Link
             href="/trainer/enrollments"
             className="rounded-2xl border-2 border-transparent bg-white p-6 shadow-sm ring-1 ring-slate-200 transition hover:border-emerald-500 hover:shadow-md"
           >
@@ -135,6 +145,15 @@ export default function TrainerDashboard() {
             <p className="text-sm uppercase tracking-[0.2em] text-amber-600">Payments</p>
             <p className="mt-2 text-2xl font-bold text-slate-900">Review</p>
             <p className="mt-1 text-xs text-slate-500">Approve or reject payments</p>
+          </Link>
+
+          <Link
+            href="/trainer/payment-accounts"
+            className="rounded-2xl border-2 border-transparent bg-white p-6 shadow-sm ring-1 ring-slate-200 transition hover:border-amber-500 hover:shadow-md"
+          >
+            <p className="text-sm uppercase tracking-[0.2em] text-amber-600">Setup</p>
+            <p className="mt-2 text-2xl font-bold text-slate-900">Payment Accounts</p>
+            <p className="mt-1 text-xs text-slate-500">Add your bank or wallet details</p>
           </Link>
 
           <Link

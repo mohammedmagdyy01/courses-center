@@ -28,6 +28,17 @@ export class ProgressRepository {
     });
   }
 
+  findActiveEnrollmentForCourse(userId: string, courseId: string) {
+    return this.database.enrollment.findFirst({
+      where: {
+        userId,
+        courseId,
+        status: { in: ["ACTIVE", "COMPLETED"] },
+      },
+      select: { id: true },
+    });
+  }
+
   findTrainer(id: string) {
     return this.database.user.findFirst({
       where: { id, role: UserRole.TRAINER, isActive: true },
@@ -58,7 +69,7 @@ export class ProgressRepository {
     return this.database.enrollment.findFirst({
       where: {
         userId,
-        status: "ACTIVE",
+        status: { in: ["ACTIVE", "COMPLETED"] },
         course: { lessons: { some: { id: lessonId } } },
       },
       select: { id: true, courseId: true },
@@ -69,14 +80,24 @@ export class ProgressRepository {
     return this.database.enrollment.findMany({
       where: { userId },
       include: {
-        course: { select: { id: true, title: true } },
-        progress: { include: { lesson: { select: { id: true, title: true, position: true } } } },
+        course: {
+          select: {
+            id: true,
+            title: true,
+            lessons: {
+              where: { isPublished: true },
+              orderBy: { position: "asc" },
+              select: { id: true, title: true, position: true, contentUrl: true, videoPublicId: true },
+            },
+          },
+        },
+        progress: { include: { lesson: { select: { id: true, title: true, position: true, contentUrl: true, videoPublicId: true } } } },
       },
       orderBy: { enrolledAt: "desc" },
     });
   }
 
-  async setProgress(enrollmentId: string, lessonId: string, completed: boolean) {
+  async setProgress(enrollmentId: string, lessonId: string, completed: boolean, watchedSeconds?: number) {
     return this.database.$transaction(async (transaction) => {
       const lesson = await transaction.lesson.findUnique({
         where: { id: lessonId },
@@ -94,12 +115,12 @@ export class ProgressRepository {
 
       const progress = await transaction.lessonProgress.upsert({
         where: { enrollmentId_lessonId: { enrollmentId, lessonId } },
-        create: { enrollmentId, lessonId, completedAt: completed ? new Date() : null },
-        update: { completedAt: completed ? new Date() : null },
+        create: { enrollmentId, lessonId, completedAt: completed ? new Date() : null, watchedSeconds: watchedSeconds ?? 0 },
+        update: { completedAt: completed ? new Date() : null, ...(watchedSeconds !== undefined ? { watchedSeconds } : {}) },
       });
 
       const [lessonCount, completedCount] = await Promise.all([
-        transaction.lesson.count({ where: { courseId: lesson.courseId } }),
+        transaction.lesson.count({ where: { courseId: lesson.courseId, isPublished: true } }),
         transaction.lessonProgress.count({
           where: { enrollmentId, completedAt: { not: null } },
         }),

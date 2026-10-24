@@ -1,9 +1,11 @@
 import { apiFetch } from "@/lib/api";
+import { formatEgp } from "@/lib/currency";
 import { Course, CoursesResponse, CourseResponse } from "@/types/course";
 
-export async function getCourses() {
-  const response = await apiFetch<CoursesResponse>("/courses");
-  return response.courses;
+export async function getCourses(params: { page?: number; pageSize?: number; search?: string } = {}) {
+  const query = new URLSearchParams({ page: String(params.page ?? 1), pageSize: String(params.pageSize ?? 12), search: params.search ?? "" });
+  const response = await apiFetch<CoursesResponse & { pagination: { page: number; pageSize: number; total: number; totalPages: number } }>(`/courses?${query}`);
+  return response;
 }
 
 export async function getCourseById(id: string) {
@@ -19,12 +21,7 @@ export async function enrollCourse(courseId: string) {
 }
 
 export function formatPrice(value: number | string) {
-  const numericValue = typeof value === "string" ? Number(value) : value;
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-  }).format(Number.isFinite(numericValue) ? numericValue : 0);
+  return formatEgp(value);
 }
 
 export function getCourseImage(index: number) {
@@ -39,8 +36,8 @@ export function getCourseImage(index: number) {
 }
 
 export async function getPublicCourses() {
-  const courses = await getCourses();
-  return courses.filter((course) => course.isPublished);
+  const response = await getCourses();
+  return response.courses.filter((course) => course.isPublished);
 }
 
 export function getCourseSummary(course: Course) {

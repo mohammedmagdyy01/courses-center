@@ -8,8 +8,8 @@ export type CourseActor = { sub: string; role: UserRole };
 export class CoursesService {
   constructor(private readonly repository: CoursesRepository) {}
 
-  list(actor: CourseActor) {
-    return this.repository.findMany(actor.role === UserRole.USER ? { isPublished: true } : {});
+  list(actor: CourseActor, page: number, pageSize: number, search: string) {
+    return this.repository.findMany(actor.role === UserRole.USER ? { isPublished: true } : {}, page, pageSize, search);
   }
 
   async getById(id: string, actor: CourseActor) {
@@ -32,10 +32,14 @@ export class CoursesService {
     await this.ensureCategoryExists(input.categoryId);
     await this.ensureTrainerExists(trainerId);
 
+    const pricing = getPricing(input.price, input.discountPercent);
+
     return this.repository.create({
       title: input.title,
       description: input.description,
-      price: input.price,
+      originalPrice: pricing.originalPrice,
+      price: pricing.price,
+      discountPercent: pricing.discountPercent,
       categoryId: input.categoryId,
       trainerId,
       isPublished: input.isPublished,
@@ -60,10 +64,16 @@ export class CoursesService {
       await this.ensureTrainerExists(input.trainerId);
     }
 
+    const pricing = input.price === undefined && input.discountPercent === undefined
+      ? undefined
+      : getPricing(input.price ?? Number(course.originalPrice ?? course.price), input.discountPercent ?? course.discountPercent);
+
     return this.repository.update(id, {
       title: input.title,
       description: input.description,
-      price: input.price,
+      originalPrice: pricing?.originalPrice,
+      price: pricing?.price,
+      discountPercent: pricing?.discountPercent,
       categoryId: input.categoryId,
       trainerId: actor.role === UserRole.ADMIN ? input.trainerId : undefined,
       isPublished: input.isPublished,
@@ -91,4 +101,13 @@ export class CoursesService {
       throw new AppError(400, "An active trainer is required");
     }
   }
+}
+
+function getPricing(originalPrice: number, discountPercent: number) {
+  const price = Number((originalPrice * (1 - discountPercent / 100)).toFixed(2));
+  return {
+    originalPrice: discountPercent > 0 ? originalPrice : null,
+    price,
+    discountPercent,
+  };
 }

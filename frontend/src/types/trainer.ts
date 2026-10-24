@@ -1,7 +1,4 @@
 import { Course } from "./course";
-import { Enrollment } from "./enrollment";
-import { Payment } from "./payment";
-import { PublicUser } from "./auth";
 
 export interface TrainerCourse extends Course {
   enrollmentCount?: number;
@@ -27,7 +24,8 @@ export interface TrainerPayment {
   id: string;
   enrollmentId: string;
   status: string;
-  amount?: number;
+  amount?: number | string;
+  trainerNetAmount?: number | string;
   transactionRef: string;
   proofUrl?: string;
   rejectionReason?: string;
@@ -41,4 +39,21 @@ export interface TrainerStats {
   totalStudents: number;
   totalRevenue: number;
   pendingPayments: number;
+}
+
+export interface TrainerLesson {
+  id: string;
+  courseId: string;
+  title: string;
+  description: string | null;
+  contentUrl: string | null;
+  position: number;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+  course?: {
+    id: string;
+    title: string;
+    trainerId: string;
+  };
 }

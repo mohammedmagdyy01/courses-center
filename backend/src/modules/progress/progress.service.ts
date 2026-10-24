@@ -2,6 +2,7 @@ import { UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { ProgressRepository, LessonWithCourse } from "./progress.repository.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { VideoStorageService } from "./video-storage.service.js";
 import {
   CreateLessonInput,
   UpdateLessonInput,
@@ -14,11 +15,21 @@ export class ProgressService {
   constructor(
     private readonly repository: ProgressRepository,
     private readonly notifications: NotificationsService,
+    private readonly videoStorage: VideoStorageService,
   ) {}
 
   async listLessons(courseId: string, actor: ProgressActor) {
     await this.ensureCourseExists(courseId);
-    return this.repository.findLessons(courseId, actor.role === UserRole.USER);
+
+    if (actor.role === UserRole.USER) {
+      const enrollment = await this.repository.findActiveEnrollmentForCourse(actor.sub, courseId);
+      if (!enrollment) {
+        throw new AppError(403, "An active enrollment is required");
+      }
+    }
+
+    const lessons = await this.repository.findLessons(courseId, actor.role === UserRole.USER);
+    return lessons.map((lesson) => this.withSignedVideoUrl(lesson));
   }
 
   async createLesson(actor: ProgressActor, input: CreateLessonInput) {
@@ -39,11 +50,58 @@ export class ProgressService {
     await this.repository.deleteLesson(id);
   }
 
-  listMyProgress(actor: ProgressActor) {
+  async uploadLessonVideo(
+    id: string,
+    actor: ProgressActor,
+    file: Express.Multer.File,
+  ) {
+    const lesson = await this.ensureLessonExists(id);
+    this.ensureCourseManager(actor, lesson.course.trainerId);
+
+    if (!file.mimetype.startsWith("video/")) {
+      throw new AppError(400, "Only video files are supported");
+    }
+
+    const uploadedVideo = await this.videoStorage.uploadLessonVideo(file, lesson.title);
+    return this.repository.updateLesson(id, {
+      contentUrl: uploadedVideo.contentUrl,
+      videoPublicId: uploadedVideo.videoId,
+    });
+  }
+
+  async listMyProgress(actor: ProgressActor) {
     if (actor.role !== UserRole.USER) {
       throw new AppError(403, "Only users have learning progress");
     }
-    return this.repository.findUserProgress(actor.sub);
+
+    const progress = await this.repository.findUserProgress(actor.sub);
+    return progress.map((enrollment) => {
+      if (enrollment.status === "ACTIVE" || enrollment.status === "COMPLETED") {
+        return {
+          ...enrollment,
+          course: {
+            ...enrollment.course,
+            lessons: enrollment.course.lessons.map((lesson) => this.withSignedVideoUrl(lesson)),
+          },
+          progress: enrollment.progress.map((item) => ({
+            ...item,
+            lesson: this.withSignedVideoUrl(item.lesson),
+          })),
+        };
+      }
+
+      return {
+        ...enrollment,
+        course: {
+          ...enrollment.course,
+          lessons: enrollment.course.lessons.map((lesson) => ({ ...lesson, contentUrl: null })),
+        },
+        progress: enrollment.progress.map((item) => ({
+          ...item,
+          lesson: { ...item.lesson, contentUrl: null },
+        })),
+      };
+    });
   }
 
   async updateLessonProgress(
@@ -60,7 +118,7 @@ export class ProgressService {
       throw new AppError(403, "An active enrollment is required");
     }
 
-    const result = await this.repository.setProgress(enrollment.id, lessonId, input.completed);
+    const result = await this.repository.setProgress(enrollment.id, lessonId, input.completed, input.watchedSeconds);
     const progressPercentage = result.lessonCount
       ? Math.round((result.completedCount / result.lessonCount) * 100)
       : 0;
@@ -75,6 +133,15 @@ export class ProgressService {
     }
 
     return { ...result, progressPercentage };
+  }
+
+  private withSignedVideoUrl<T extends { contentUrl: string | null; videoPublicId?: string | null }>(lesson: T) {
+    return {
+      ...lesson,
+      contentUrl: lesson.videoPublicId
+        ? this.videoStorage.getSignedUrl(lesson.videoPublicId, "video")
+        : lesson.contentUrl,
+    };
   }
 
   private async ensureCourseExists(id: string) {

@@ -2,10 +2,20 @@ import { EnrollmentStatus, Prisma, PrismaClient, UserRole } from "@prisma/client
 
 const enrollmentInclude = {
   user: { select: { id: true, name: true, email: true } },
+  payments: {
+    where: { status: "PENDING" },
+    select: { id: true, status: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+  },
   course: {
     include: {
       category: true,
       trainer: { select: { id: true, name: true, email: true } },
+      lessons: {
+        where: { isPublished: true },
+        orderBy: { position: "asc" },
+        select: { id: true, title: true, position: true, contentUrl: true },
+      },
     },
   },
 } satisfies Prisma.EnrollmentInclude;
@@ -30,7 +40,29 @@ export class EnrollmentsRepository {
   }
 
   findByUserAndCourse(userId: string, courseId: string) {
-    return this.database.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } } });
+    return this.database.enrollment.findUnique({
+      where: { userId_courseId: { userId, courseId } },
+      include: { payments: { select: { status: true } } },
+    });
+  }
+
+  reactivateRefundedEnrollment(userId: string, courseId: string): Promise<EnrollmentWithRelations | null> {
+    return this.database.$transaction(async (transaction) => {
+      const existing = await transaction.enrollment.findUnique({
+        where: { userId_courseId: { userId, courseId } },
+        include: { payments: { select: { status: true } } },
+      });
+      if (!existing || existing.status !== EnrollmentStatus.CANCELLED || !existing.payments.some((payment) => payment.status === "REFUNDED")) {
+        return null;
+      }
+
+      await transaction.lessonProgress.deleteMany({ where: { enrollmentId: existing.id } });
+      await transaction.enrollment.update({
+        where: { id: existing.id },
+        data: { status: EnrollmentStatus.PENDING_PAYMENT, completedAt: null },
+      });
+      return transaction.enrollment.findUniqueOrThrow({ where: { id: existing.id }, include: enrollmentInclude });
+    });
   }
 
   findUserById(id: string) {

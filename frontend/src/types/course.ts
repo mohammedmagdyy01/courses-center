@@ -15,7 +15,9 @@ export type Course = {
   id: string;
   title: string;
   description: string | null;
+  originalPrice: number | string | null;
   price: number | string;
+  discountPercent: number;
   isPublished: boolean;
   categoryId: string;
   trainerId: string;
@@ -27,6 +29,7 @@ export type Course = {
 
 export type CoursesResponse = {
   courses: Course[];
+  pagination?: { page: number; pageSize: number; total: number; totalPages: number };
 };
 
 export type CourseResponse = {

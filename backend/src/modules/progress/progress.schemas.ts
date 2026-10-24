@@ -25,6 +25,7 @@ export const updateLessonSchema = z
 
 export const updateProgressSchema = z.object({
   completed: z.boolean(),
+  watchedSeconds: z.number().finite().nonnegative().optional(),
 });
 
 export type CreateLessonInput = z.infer<typeof createLessonSchema>;

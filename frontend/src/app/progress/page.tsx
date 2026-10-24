@@ -68,7 +68,7 @@ export default function ProgressPage() {
           <div className="space-y-5">
             {progress.map((enrollment) => {
               const completedCount = enrollment.progress.filter((p) => p.completedAt).length;
-              const totalLessons = enrollment.progress.length;
+              const totalLessons = enrollment.course.lessons.length;
               const percentage = calculateProgressPercentage(totalLessons, completedCount);
 
               return (
@@ -108,27 +108,25 @@ export default function ProgressPage() {
                       </div>
 
                       <div className="space-y-2">
-                        {enrollment.progress.map((p) => (
-                          <div
-                            key={p.id}
-                            className="flex items-center gap-3 rounded-lg bg-slate-50 p-3"
-                          >
-                            {p.completedAt ? (
-                              <span className="text-lg">✓</span>
-                            ) : (
-                              <span className="text-lg">○</span>
-                            )}
-                            <span
-                              className={
-                                p.completedAt
-                                  ? "text-sm text-slate-600 line-through"
-                                  : "text-sm text-slate-900"
-                              }
+                        {enrollment.course.lessons.map((lesson) => {
+                          const lessonProgress = enrollment.progress.find((item) => item.lessonId === lesson.id);
+                          return (
+                            <div
+                              key={lesson.id}
+                              className="rounded-lg bg-slate-50 p-3"
                             >
-                              Lesson {p.lesson.position}: {p.lesson.title}
-                            </span>
-                          </div>
-                        ))}
+                              <div className="flex items-center gap-3">
+                                <span className="text-lg">{lessonProgress?.completedAt ? "✓" : "○"}</span>
+                                <span className={lessonProgress?.completedAt ? "text-sm text-slate-600 line-through" : "text-sm text-slate-900"}>
+                                  Lesson {lesson.position}: {lesson.title}
+                                </span>
+                                {lesson.contentUrl && (
+                                  <Link href={`/learn/${enrollment.id}/${lesson.id}`} className="ml-auto text-xs font-semibold text-cyan-700 hover:text-cyan-800">Open player</Link>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </>
                   ) : (

@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   getTrainerPayments,
-  reviewPayment,
   getPaymentStatusLabel,
   getPaymentStatusColor,
   formatPrice,
 } from "@/services/trainer";
+import { confirmTrainerPayout, disputeTrainerPayout, getTrainerBalance, getTrainerPayouts } from "@/services/payments";
 import { TrainerPayment } from "@/types/trainer";
+import { TrainerPayout } from "@/types/payment";
 
 const colorClasses: {
   [key: string]: { badge: string; text: string };
@@ -34,17 +35,27 @@ const colorClasses: {
 
 export default function TrainerPayments() {
   const [payments, setPayments] = useState<TrainerPayment[]>([]);
+  const [availableBalance, setAvailableBalance] = useState(0);
+  const [payouts, setPayouts] = useState<TrainerPayout[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [reviewing, setReviewing] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [rejectionReason, setRejectionReason] = useState<{ [key: string]: string }>({});
+  const [receiptConfirmed, setReceiptConfirmed] = useState<Record<string, boolean>>({});
+  const [confirmationNote, setConfirmationNote] = useState<Record<string, string>>({});
+  const [confirmingPayoutId, setConfirmingPayoutId] = useState<string | null>(null);
+  const [disputingPayoutId, setDisputingPayoutId] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadPayments() {
       try {
-        const data = await getTrainerPayments();
+        const [data, balance, payoutHistory] = await Promise.all([
+          getTrainerPayments(),
+          getTrainerBalance(),
+          getTrainerPayouts(),
+        ]);
         setPayments(data);
+        setAvailableBalance(balance.availableBalance);
+        setPayouts(payoutHistory);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load payments");
       } finally {
@@ -55,27 +66,38 @@ export default function TrainerPayments() {
     loadPayments();
   }, []);
 
-  async function handleReview(paymentId: string, status: "VERIFIED" | "REJECTED") {
-    if (status === "REJECTED" && !rejectionReason[paymentId]?.trim()) {
-      alert("Please provide a rejection reason");
-      return;
-    }
+  async function handleConfirmPayout(event: React.FormEvent<HTMLFormElement>, payout: TrainerPayout) {
+    event.preventDefault();
+    if (!receiptConfirmed[payout.id]) return;
 
+    setConfirmingPayoutId(payout.id);
+    setError(null);
     try {
-      setReviewing(paymentId);
-      const updated = await reviewPayment(paymentId, {
-        status,
-        rejectionReason: rejectionReason[paymentId] || undefined,
+      const updated = await confirmTrainerPayout(payout.id, {
+        confirmed: true,
+        confirmationNote: confirmationNote[payout.id]?.trim() || undefined,
       });
-
-      setPayments((prev) =>
-        prev.map((p) => (p.id === paymentId ? updated : p))
-      );
-      setExpandedId(null);
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to review payment");
+      setPayouts((current) => current.map((item) => item.id === payout.id ? updated : item));
+    } catch (confirmError) {
+      setError(confirmError instanceof Error ? confirmError.message : "Could not confirm payout receipt");
     } finally {
-      setReviewing(null);
+      setConfirmingPayoutId(null);
+    }
+  }
+
+  async function handleDisputePayout(payout: TrainerPayout) {
+    const disputeNote = window.prompt("Explain why you did not receive this transfer. Please include what you checked.");
+    if (!disputeNote?.trim()) return;
+
+    setDisputingPayoutId(payout.id);
+    setError(null);
+    try {
+      const updated = await disputeTrainerPayout(payout.id, disputeNote.trim());
+      setPayouts((current) => current.map((item) => item.id === payout.id ? updated : item));
+    } catch (disputeError) {
+      setError(disputeError instanceof Error ? disputeError.message : "Could not dispute payout receipt");
+    } finally {
+      setDisputingPayoutId(null);
     }
   }
 
@@ -105,9 +127,61 @@ export default function TrainerPayments() {
           <Link href="/trainer/dashboard" className="text-sm text-cyan-600 hover:text-cyan-700">
             ← Back to Dashboard
           </Link>
-          <h1 className="mt-2 text-3xl font-bold text-slate-900">Payment Review</h1>
-          <p className="mt-2 text-slate-600">Review and approve/reject student payments</p>
+          <h1 className="mt-2 text-3xl font-bold text-slate-900">Course payment status</h1>
+          <p className="mt-2 text-slate-600">The platform verifies transfers and manages trainer payouts.</p>
         </div>
+
+        <section className="mb-8 rounded-lg bg-white p-6 shadow-sm ring-1 ring-slate-200">
+          <p className="text-sm font-medium text-slate-600">Available trainer balance</p>
+          <p className="mt-1 text-3xl font-bold text-slate-900">{formatPrice(availableBalance)}</p>
+          <p className="mt-2 text-sm text-slate-500">This balance includes verified platform payments after commission, minus recorded payouts.</p>
+          {payouts.length > 0 && (
+            <div className="mt-5 border-t border-slate-200 pt-4">
+              <h2 className="text-sm font-semibold text-slate-800">Recent payouts</h2>
+              <div className="mt-2 divide-y divide-slate-100">
+                {payouts.slice(0, 5).map((payout) => (
+                  <article key={payout.id} className="py-3">
+                    <div className="flex flex-wrap justify-between gap-2 text-sm">
+                      <span className="text-slate-600">{new Date(payout.paidAt).toLocaleDateString()} · {payout.transferReference}</span>
+                      <span className="font-semibold text-slate-900">{formatPrice(Number(payout.amount))}</span>
+                    </div>
+                    <p className={`mt-1 text-xs font-medium ${payout.status === "CONFIRMED" ? "text-emerald-700" : payout.status === "CANCELLED" ? "text-slate-600" : payout.status === "DISPUTED" ? "text-rose-800" : "text-amber-800"}`}>
+                      {payout.status === "CONFIRMED"
+                        ? payout.trainerConfirmedAt
+                          ? `You confirmed receipt on ${new Date(payout.trainerConfirmedAt).toLocaleDateString()}`
+                          : "Admin resolved the dispute and verified the transfer"
+                        : payout.status === "CANCELLED"
+                          ? "Payout cancelled after review"
+                          : payout.status === "DISPUTED"
+                            ? "Receipt disputed · under admin review"
+                            : "Transfer sent · awaiting your confirmation"}
+                    </p>
+                    {payout.disputeNote && <p className="mt-2 rounded bg-rose-50 p-2 text-sm text-rose-800">Your report: {payout.disputeNote}</p>}
+                    {payout.resolutionNote && <p className="mt-2 rounded bg-slate-50 p-2 text-sm text-slate-700">Admin resolution: {payout.resolutionNote}</p>}
+                    {payout.status === "AWAITING_CONFIRMATION" && (
+                      <form className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-4" onSubmit={(event) => void handleConfirmPayout(event, payout)}>
+                        <p className="text-sm font-semibold text-amber-950">Confirm that this payout reached you</p>
+                        <p className="mt-1 text-sm text-amber-900">{payout.payoutAccountLabel} · {payout.payoutMethod} · {payout.payoutDestination}</p>
+                        <p className="mt-1 text-sm text-amber-900">Transfer reference: {payout.transferReference}</p>
+                        <label className="mt-3 flex items-start gap-2 text-sm text-amber-950">
+                          <input type="checkbox" checked={receiptConfirmed[payout.id] ?? false} onChange={(event) => setReceiptConfirmed((current) => ({ ...current, [payout.id]: event.target.checked }))} className="mt-0.5" />
+                          I confirm that I received this amount in my account.
+                        </label>
+                        <textarea value={confirmationNote[payout.id] ?? ""} onChange={(event) => setConfirmationNote((current) => ({ ...current, [payout.id]: event.target.value }))} maxLength={500} rows={2} placeholder="Optional note" className="mt-3 w-full rounded-md border border-amber-300 bg-white px-3 py-2 text-sm" />
+                        <button type="submit" disabled={!receiptConfirmed[payout.id] || confirmingPayoutId === payout.id} className="mt-3 rounded-md bg-emerald-800 px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                          {confirmingPayoutId === payout.id ? "Confirming..." : "Confirm receipt"}
+                        </button>
+                        <button type="button" onClick={() => void handleDisputePayout(payout)} disabled={disputingPayoutId === payout.id} className="mt-3 ml-3 rounded-md border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-800 disabled:opacity-50">
+                          {disputingPayoutId === payout.id ? "Submitting..." : "I did not receive this"}
+                        </button>
+                      </form>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
 
         {error && (
           <div className="mb-6 rounded-lg bg-red-50 p-4 text-red-600">
@@ -202,41 +276,8 @@ export default function TrainerPayments() {
                         </div>
                       )}
 
-                      {/* Rejection Reason Input */}
-                      <div className="mb-6">
-                        <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide">
-                          Rejection Reason (if rejecting)
-                        </label>
-                        <textarea
-                          value={rejectionReason[payment.id] || ""}
-                          onChange={(e) =>
-                            setRejectionReason({
-                              ...rejectionReason,
-                              [payment.id]: e.target.value,
-                            })
-                          }
-                          placeholder="Explain why this payment is being rejected..."
-                          rows={3}
-                          className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-2 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                        />
-                      </div>
-
-                      {/* Action Buttons */}
-                      <div className="flex gap-3">
-                        <button
-                          onClick={() => handleReview(payment.id, "VERIFIED")}
-                          disabled={reviewing === payment.id}
-                          className="flex-1 rounded-lg bg-green-600 px-4 py-2 font-semibold text-white hover:bg-green-700 transition disabled:opacity-50"
-                        >
-                          {reviewing === payment.id ? "Processing..." : "✓ Approve"}
-                        </button>
-                        <button
-                          onClick={() => handleReview(payment.id, "REJECTED")}
-                          disabled={reviewing === payment.id}
-                          className="flex-1 rounded-lg bg-red-600 px-4 py-2 font-semibold text-white hover:bg-red-700 transition disabled:opacity-50"
-                        >
-                          {reviewing === payment.id ? "Processing..." : "✕ Reject"}
-                        </button>
+                      <div className="rounded-lg border border-cyan-200 bg-cyan-50 p-3 text-sm text-cyan-800">
+                        This transfer is awaiting verification by the platform finance team.
                       </div>
                     </div>
                   )}

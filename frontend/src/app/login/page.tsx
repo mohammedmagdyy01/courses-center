@@ -9,6 +9,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("test@example.com");
   const [password, setPassword] = useState("StrongPass1!");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -18,8 +19,8 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      await loginUser({ email, password });
-      router.push("/dashboard");
+      const response = await loginUser({ email, password });
+      router.push(response.user?.mustChangePassword ? "/change-password" : "/dashboard");
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Login failed");
@@ -56,15 +57,25 @@ export default function LoginPage() {
             <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="password">
               Password
             </label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-slate-900 outline-none transition focus:border-cyan-500 focus:bg-white"
-              placeholder="••••••••"
-              required
-            />
+            <div className="relative">
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 pr-12 text-slate-900 outline-none transition focus:border-cyan-500 focus:bg-white"
+                placeholder="••••••••"
+                required
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword((visible) => !visible)}
+                className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-lg text-slate-500 transition hover:text-slate-900"
+              >
+                {showPassword ? "◉" : "◌"}
+              </button>
+            </div>
           </div>
 
           {error ? (
@@ -81,6 +92,10 @@ export default function LoginPage() {
             {isSubmitting ? "Signing in..." : "Sign in"}
           </button>
         </form>
+
+        <Link href="/forgot-password" className="mt-4 block text-center text-sm font-semibold text-cyan-600 hover:text-cyan-700">
+          Forgot password?
+        </Link>
 
         <p className="mt-6 text-center text-sm text-slate-600">
           Don&apos;t have an account?{" "}

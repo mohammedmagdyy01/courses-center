@@ -7,6 +7,7 @@ export const createTrainerSchema = z.object({
   temporaryPassword: strongPasswordSchema,
 });
 
+
 export const updateTrainerSchema = z
   .object({
     name: z.string().trim().min(2).max(100).optional(),

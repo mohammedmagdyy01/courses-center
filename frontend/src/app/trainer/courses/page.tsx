@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { getTrainerCourses, deleteCourse, getTrainerCourseImage, formatPrice } from "@/services/trainer";
+import { getTrainerCourses, deleteCourse, formatPrice } from "@/services/trainer";
 import { TrainerCourse } from "@/types/trainer";
 
 export default function TrainerCourses() {
@@ -11,7 +10,6 @@ export default function TrainerCourses() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const router = useRouter();
 
   useEffect(() => {
     async function loadCourses() {
@@ -117,6 +115,12 @@ export default function TrainerCourses() {
                 </div>
 
                 <div className="flex gap-2">
+                  <Link
+                    href={`/trainer/courses/${course.id}/lessons`}
+                    className="rounded px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 transition"
+                  >
+                    Lessons & Videos
+                  </Link>
                   <Link
                     href={`/trainer/courses/${course.id}/edit`}
                     className="rounded px-4 py-2 text-sm font-semibold text-cyan-600 hover:bg-cyan-50 transition"

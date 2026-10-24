@@ -6,6 +6,21 @@ export async function getProgress() {
   return response.progress;
 }
 
+export async function updateLessonProgress(lessonId: string, completed: boolean, watchedSeconds?: number) {
+  const response = await apiFetch<{
+    progress: {
+      id: string;
+      enrollmentId: string;
+      lessonId: string;
+      completedAt: string | null;
+    };
+  }>(`/progress/lessons/${lessonId}/complete`, {
+    method: "PATCH",
+    body: JSON.stringify({ completed, watchedSeconds }),
+  });
+  return response.progress;
+}
+
 export function calculateProgressPercentage(
   lessonCount: number,
   completedCount: number,

@@ -29,6 +29,12 @@ export type EnrollmentCourse = {
   updatedAt: string;
   category: EnrollmentCourseCategory;
   trainer: EnrollmentCourseTrainer;
+  lessons: Array<{
+    id: string;
+    title: string;
+    position: number;
+    contentUrl: string | null;
+  }>;
 };
 
 export type Enrollment = {
@@ -39,6 +45,11 @@ export type Enrollment = {
   enrolledAt: string;
   completedAt: string | null;
   user: EnrollmentUser;
+  payments: Array<{
+    id: string;
+    status: "PENDING";
+    createdAt: string;
+  }>;
   course: EnrollmentCourse;
 };
 

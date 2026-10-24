@@ -10,6 +10,7 @@ export default function RegisterPage() {
   const [name, setName] = useState("Test User");
   const [email, setEmail] = useState("test@example.com");
   const [password, setPassword] = useState("StrongPass1!");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -20,8 +21,7 @@ export default function RegisterPage() {
 
     try {
       await registerUser({ name, email, password });
-      router.push("/dashboard");
-      router.refresh();
+      router.push(`/verify-email?email=${encodeURIComponent(email)}`);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Registration failed");
     } finally {
@@ -72,15 +72,25 @@ export default function RegisterPage() {
             <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="password">
               Password
             </label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-slate-900 outline-none transition focus:border-cyan-500 focus:bg-white"
-              placeholder="At least 8 chars"
-              required
-            />
+            <div className="relative">
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 pr-12 text-slate-900 outline-none transition focus:border-cyan-500 focus:bg-white"
+                placeholder="At least 8 chars"
+                required
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword((visible) => !visible)}
+                className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-lg text-slate-500 transition hover:text-slate-900"
+              >
+                {showPassword ? "◉" : "◌"}
+              </button>
+            </div>
           </div>
 
           {error ? (

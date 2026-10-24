@@ -3,38 +3,31 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createCourse } from "@/services/trainer";
-
-interface Category {
-  id: string;
-  name: string;
-}
+import { createCourse, getTrainerCategories, TrainerCategory } from "@/services/trainer";
 
 export default function NewCoursePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<TrainerCategory[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
 
   const [formData, setFormData] = useState({
     title: "",
     description: "",
     price: "",
+    discountPercent: "0",
     categoryId: "",
     isPublished: false,
   });
 
   useEffect(() => {
-    // Load categories
     const loadCategories = async () => {
       try {
-        const response = await fetch("http://localhost:4000/api/categories");
-        if (!response.ok) throw new Error("Failed to load categories");
-        const data = await response.json();
-        setCategories(data.categories || []);
+        const data = await getTrainerCategories();
+        setCategories(data);
       } catch (err) {
-        console.error("Failed to load categories:", err);
+        setError(err instanceof Error ? err.message : "Failed to load categories");
         setCategories([]);
       } finally {
         setLoadingCategories(false);
@@ -69,6 +62,7 @@ export default function NewCoursePage() {
         title: formData.title.trim(),
         description: formData.description.trim() || undefined,
         price: parseFloat(formData.price),
+        discountPercent: Number(formData.discountPercent),
         categoryId: formData.categoryId,
         isPublished: formData.isPublished,
       });
@@ -117,6 +111,22 @@ export default function NewCoursePage() {
               />
             </div>
 
+            <div>
+              <label htmlFor="discountPercent" className="block text-sm font-semibold text-slate-900">
+                Discount (%)
+              </label>
+              <input
+                id="discountPercent"
+                type="number"
+                step="1"
+                min="0"
+                max="100"
+                value={formData.discountPercent}
+                onChange={(e) => setFormData({ ...formData, discountPercent: e.target.value })}
+                className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-2 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              />
+            </div>
+
             {/* Description */}
             <div>
               <label htmlFor="description" className="block text-sm font-semibold text-slate-900">
@@ -146,7 +156,9 @@ export default function NewCoursePage() {
                   onChange={(e) => setFormData({ ...formData, categoryId: e.target.value })}
                   className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-2 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                 >
-                  <option value="">Select a category</option>
+                  <option value="">
+                    {categories.length ? "Select a category" : "No categories available"}
+                  </option>
                   {categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       {cat.name}
@@ -159,7 +171,7 @@ export default function NewCoursePage() {
             {/* Price */}
             <div>
               <label htmlFor="price" className="block text-sm font-semibold text-slate-900">
-                Price (USD) *
+                Price (EGP) *
               </label>
               <input
                 id="price"

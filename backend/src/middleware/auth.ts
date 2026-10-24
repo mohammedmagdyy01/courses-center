@@ -10,11 +10,12 @@ export type AuthenticatedRequest = Request & {
   user: AccessTokenPayload;
 };
 
-export function authenticate(request: Request, _response: Response, next: NextFunction) {
+export async function authenticate(request: Request, _response: Response, next: NextFunction) {
   const authorization = request.header("authorization");
-  const [scheme, token] = authorization?.split(" ") ?? [];
+  const [scheme, bearerToken] = authorization?.split(" ") ?? [];
+  const token = scheme === "Bearer" ? bearerToken : request.cookies?.accessToken;
 
-  if (scheme !== "Bearer" || !token) {
+  if (!token) {
     next(new AppError(401, "Authentication is required"));
     return;
   }
@@ -25,7 +26,16 @@ export function authenticate(request: Request, _response: Response, next: NextFu
       throw new Error("Invalid access token payload");
     }
 
-    (request as AuthenticatedRequest).user = payload;
+    const currentUser = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { role: true, isActive: true },
+    });
+
+    if (!currentUser || !currentUser.isActive) {
+      throw new AppError(401, "User account is not available");
+    }
+
+    (request as AuthenticatedRequest).user = { ...payload, role: currentUser.role };
     next();
   } catch {
     next(new AppError(401, "Invalid or expired access token"));
@@ -68,7 +78,7 @@ export async function requirePasswordChangeCleared(
     return;
   }
 
-  if (user.role === UserRole.TRAINER && user.mustChangePassword) {
+  if (user.mustChangePassword) {
     next(new AppError(403, "You must change your password before continuing"));
     return;
   }

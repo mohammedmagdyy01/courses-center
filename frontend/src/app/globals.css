@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f2f5f0;
+  --foreground: #172923;
+  --card: #ffffff;
+  --border: #dce5df;
 }
 
 @theme inline {
@@ -10,17 +12,65 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --color-slate-50: #f7f9f6;
+  --color-slate-100: #edf2ed;
+  --color-slate-200: #dce5df;
+  --color-slate-300: #c7d3cb;
+  --color-slate-400: #8b9a90;
+  --color-slate-500: #68796f;
+  --color-slate-600: #4e6055;
+  --color-slate-700: #384b40;
+  --color-slate-800: #263a30;
+  --color-slate-900: #172923;
+  --color-slate-950: #0d1c16;
+  --color-cyan-50: #e8f4ee;
+  --color-cyan-100: #d3e9dc;
+  --color-cyan-200: #b4d9c5;
+  --color-cyan-300: #8bc4a8;
+  --color-cyan-400: #5ba987;
+  --color-cyan-500: #348b6d;
+  --color-cyan-600: #257459;
+  --color-cyan-700: #1d604b;
+  --color-cyan-800: #194d3d;
+  --color-cyan-900: #173f33;
+  --color-cyan-950: #0c251d;
+  --color-violet-50: #fbf0e9;
+  --color-violet-100: #f4ded0;
+  --color-violet-200: #ebc4ad;
+  --color-violet-300: #dda282;
+  --color-violet-400: #cf805d;
+  --color-violet-500: #bd6545;
+  --color-violet-600: #a94f34;
+  --color-violet-700: #8c402d;
+  --color-violet-800: #71372b;
+  --color-violet-900: #5e3128;
+  --color-violet-950: #351813;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+.platform-canvas {
+  min-height: 100%;
+  background-color: var(--background);
+  background-image:
+    linear-gradient(135deg, rgba(37, 116, 89, 0.045), transparent 42%),
+    linear-gradient(315deg, rgba(189, 101, 69, 0.045), transparent 38%),
+    repeating-linear-gradient(0deg, transparent 0 31px, rgba(23, 41, 35, 0.018) 32px);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: rgba(91, 169, 135, 0.28);
+  color: #172923;
 }

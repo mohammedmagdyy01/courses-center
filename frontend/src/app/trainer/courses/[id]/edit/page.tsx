@@ -3,29 +3,23 @@
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
-import { getTrainerCourse, updateCourse } from "@/services/trainer";
-import { TrainerCourse } from "@/types/trainer";
-
-interface Category {
-  id: string;
-  name: string;
-}
+import { getTrainerCategories, getTrainerCourse, TrainerCategory, updateCourse } from "@/services/trainer";
 
 export default function EditCoursePage() {
   const router = useRouter();
   const params = useParams();
   const courseId = params.id as string;
 
-  const [course, setCourse] = useState<TrainerCourse | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<TrainerCategory[]>([]);
 
   const [formData, setFormData] = useState({
     title: "",
     description: "",
     price: "",
+    discountPercent: "0",
     categoryId: "",
     isPublished: false,
   });
@@ -33,20 +27,20 @@ export default function EditCoursePage() {
   useEffect(() => {
     async function loadData() {
       try {
-        const [courseData, categoriesResponse] = await Promise.all([
+        const [courseData, categoryData] = await Promise.all([
           getTrainerCourse(courseId),
-          fetch("http://localhost:4000/api/categories").then((r) => r.json()),
+          getTrainerCategories(),
         ]);
 
-        setCourse(courseData);
         setFormData({
           title: courseData.title,
           description: courseData.description || "",
           price: String(courseData.price),
+          discountPercent: String(courseData.discountPercent ?? 0),
           categoryId: courseData.categoryId || "",
           isPublished: courseData.isPublished || false,
         });
-        setCategories(categoriesResponse.categories || []);
+        setCategories(categoryData);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load course");
       } finally {
@@ -68,15 +62,15 @@ export default function EditCoursePage() {
 
     try {
       setSaving(true);
-      const updated = await updateCourse(courseId, {
+      await updateCourse(courseId, {
         title: formData.title.trim(),
         description: formData.description.trim() || null,
         price: parseFloat(formData.price),
+        discountPercent: Number(formData.discountPercent),
         categoryId: formData.categoryId,
         isPublished: formData.isPublished,
       });
 
-      setCourse(updated);
       router.push("/trainer/courses");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update course");
@@ -137,6 +131,22 @@ export default function EditCoursePage() {
               />
             </div>
 
+            <div>
+              <label htmlFor="discountPercent" className="block text-sm font-semibold text-slate-900">
+                Discount (%)
+              </label>
+              <input
+                id="discountPercent"
+                type="number"
+                step="1"
+                min="0"
+                max="100"
+                value={formData.discountPercent}
+                onChange={(e) => setFormData({ ...formData, discountPercent: e.target.value })}
+                className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-2 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              />
+            </div>
+
             {/* Description */}
             <div>
               <label htmlFor="description" className="block text-sm font-semibold text-slate-900">
@@ -174,7 +184,7 @@ export default function EditCoursePage() {
             {/* Price */}
             <div>
               <label htmlFor="price" className="block text-sm font-semibold text-slate-900">
-                Price (USD) *
+                Price (EGP) *
               </label>
               <input
                 id="price"

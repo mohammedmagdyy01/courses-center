@@ -36,6 +36,21 @@ export class ProgressController {
     response.sendStatus(204);
   };
 
+  uploadLessonVideo = async (request: Request, response: Response) => {
+    const actor = (request as AuthenticatedRequest).user;
+    if (!request.file) {
+      response.status(400).json({ message: "A video file is required" });
+      return;
+    }
+
+    const lesson = await this.service.uploadLessonVideo(
+      String(request.params.id),
+      actor,
+      request.file,
+    );
+    response.json({ lesson });
+  };
+
   listMyProgress = async (request: Request, response: Response) => {
     const actor = (request as AuthenticatedRequest).user;
     const progress = await this.service.listMyProgress(actor);

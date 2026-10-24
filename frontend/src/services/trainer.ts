@@ -1,6 +1,17 @@
 import { apiFetch } from "@/lib/api";
 import { TrainerCourse, TrainerEnrollment, TrainerPayment, TrainerStats } from "@/types/trainer";
-import { Course } from "@/types/course";
+import { TrainerLesson } from "@/types/trainer";
+import { formatEgp } from "@/lib/currency";
+
+export type TrainerCategory = {
+  id: string;
+  name: string;
+};
+
+export async function getTrainerCategories(): Promise<TrainerCategory[]> {
+  const { categories } = await apiFetch<{ categories: TrainerCategory[] }>("/categories");
+  return categories;
+}
 
 /**
  * Get all courses created by the trainer
@@ -25,6 +36,7 @@ export async function createCourse(data: {
   title: string;
   description?: string;
   price: number;
+  discountPercent?: number;
   categoryId: string;
   isPublished?: boolean;
 }): Promise<TrainerCourse> {
@@ -44,6 +56,7 @@ export async function updateCourse(
     title?: string;
     description?: string | null;
     price?: number;
+    discountPercent?: number;
     categoryId?: string;
     isPublished?: boolean;
   }
@@ -60,6 +73,51 @@ export async function updateCourse(
  */
 export async function deleteCourse(courseId: string): Promise<void> {
   await apiFetch(`/courses/${courseId}`, { method: "DELETE" });
+}
+
+export async function getTrainerLessons(courseId: string): Promise<TrainerLesson[]> {
+  const { lessons } = await apiFetch<{ lessons: TrainerLesson[] }>(`/progress/lessons/course/${courseId}`);
+  return lessons;
+}
+
+export async function createTrainerLesson(data: {
+  courseId: string;
+  title: string;
+  description?: string;
+  position: number;
+  isPublished?: boolean;
+}): Promise<TrainerLesson> {
+  const { lesson } = await apiFetch<{ lesson: TrainerLesson }>("/progress/lessons", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+  return lesson;
+}
+
+export async function updateTrainerLesson(
+  lessonId: string,
+  data: Partial<Pick<TrainerLesson, "title" | "description" | "position" | "isPublished">>,
+): Promise<TrainerLesson> {
+  const { lesson } = await apiFetch<{ lesson: TrainerLesson }>(`/progress/lessons/${lessonId}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+  return lesson;
+}
+
+export async function deleteTrainerLesson(lessonId: string): Promise<void> {
+  await apiFetch(`/progress/lessons/${lessonId}`, { method: "DELETE" });
+}
+
+export async function uploadLessonVideo(lessonId: string, video: File): Promise<TrainerLesson> {
+  const formData = new FormData();
+  formData.append("video", video);
+
+  const { lesson } = await apiFetch<{ lesson: TrainerLesson }>(`/progress/lessons/${lessonId}/video`, {
+    method: "POST",
+    body: formData,
+  });
+  return lesson;
 }
 
 /**
@@ -123,7 +181,7 @@ export async function getTrainerStats(): Promise<TrainerStats> {
     const totalStudents = new Set(enrollments.map((e) => e.userId)).size;
     const totalRevenue = payments
       .filter((p) => p.status === "VERIFIED")
-      .reduce((sum, p) => sum + (typeof p.amount === "number" ? p.amount : 0), 0);
+      .reduce((sum, p) => sum + Number(p.trainerNetAmount || 0), 0);
     const pendingPayments = payments.filter((p) => p.status === "PENDING").length;
 
     return {
@@ -145,11 +203,11 @@ export async function getTrainerStats(): Promise<TrainerStats> {
 /**
  * Format price for display
  */
-export function formatPrice(price: number | { _d?: number; [key: string]: any }): string {
-  if (typeof price === "object" && price._d) {
-    return `$${(price._d / 100).toFixed(2)}`;
+export function formatPrice(price: number | { _d?: number }): string {
+  if (typeof price === "object" && typeof price._d === "number") {
+    return formatEgp(price._d / 100);
   }
-  return `$${Number(price).toFixed(2)}`;
+  return formatEgp(Number(price));
 }
 
 /**

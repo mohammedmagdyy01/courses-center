@@ -20,7 +20,7 @@ export class EnrollmentsService {
           ? { course: { trainerId: actor.sub } }
           : { userId: actor.sub };
 
-    return this.repository.findMany(where);
+    return this.repository.findMany(where).then((enrollments) => enrollments.map((enrollment) => this.hideLockedContent(enrollment)));
   }
 
   async getById(id: string, actor: EnrollmentActor) {
@@ -30,7 +30,7 @@ export class EnrollmentsService {
       throw new AppError(404, "Enrollment not found");
     }
 
-    return enrollment;
+    return this.hideLockedContent(enrollment);
   }
 
   async create(actor: EnrollmentActor, input: CreateEnrollmentInput) {
@@ -46,22 +46,36 @@ export class EnrollmentsService {
       throw new AppError(404, "Published course not found");
     }
 
-    if (await this.repository.findByUserAndCourse(actor.sub, input.courseId)) {
-      throw new AppError(409, "You are already enrolled in this course");
+    let reactivatedEnrollment: Awaited<ReturnType<EnrollmentsRepository["reactivateRefundedEnrollment"]>> = null;
+    const existingEnrollment = await this.repository.findByUserAndCourse(actor.sub, input.courseId);
+    if (existingEnrollment) {
+      if (existingEnrollment.status === EnrollmentStatus.CANCELLED && existingEnrollment.payments.some((payment) => payment.status === "REFUNDED")) {
+        reactivatedEnrollment = await this.repository.reactivateRefundedEnrollment(actor.sub, input.courseId);
+        if (!reactivatedEnrollment) throw new AppError(409, "Enrollment could not be reopened; refresh and try again");
+      } else {
+        throw new AppError(409, "You are already enrolled in this course");
+      }
     }
 
-    const enrollment = await this.repository.create(actor.sub, input.courseId);
-    await this.notifications.create({
-      userId: enrollment.course.trainer.id,
-      type: "ENROLLMENT_CREATED",
-      title: "New enrollment request",
-      message: `${enrollment.user.name} requested enrollment in ${enrollment.course.title}`,
-    });
+    const enrollment = reactivatedEnrollment ?? await this.repository.create(actor.sub, input.courseId);
+
+    try {
+      await this.notifications.create({
+        userId: enrollment.course.trainer.id,
+        type: "ENROLLMENT_CREATED",
+        title: "New enrollment request",
+        message: `${enrollment.user.name} requested enrollment in ${enrollment.course.title}`,
+      });
+    } catch (error) {
+      // Enrollment is the primary operation; a notification failure must not turn it into a 500.
+      console.error("Failed to create enrollment notification", error);
+    }
+
     return enrollment;
   }
 
   async update(id: string, actor: EnrollmentActor, input: UpdateEnrollmentInput) {
-    const enrollment = await this.getById(id, actor);
+    await this.getById(id, actor);
 
     if (actor.role === UserRole.USER) {
       throw new AppError(403, "Users cannot update enrollment status");
@@ -81,5 +95,17 @@ export class EnrollmentsService {
       enrollment.userId === actor.sub ||
       (actor.role === UserRole.TRAINER && enrollment.course.trainer.id === actor.sub)
     );
+  }
+
+  private hideLockedContent<T extends { status: EnrollmentStatus; course: { lessons: Array<{ contentUrl: string | null }> } }>(enrollment: T): T {
+    if (enrollment.status === EnrollmentStatus.ACTIVE || enrollment.status === EnrollmentStatus.COMPLETED) return enrollment;
+
+    return {
+      ...enrollment,
+      course: {
+        ...enrollment.course,
+        lessons: enrollment.course.lessons.map((lesson) => ({ ...lesson, contentUrl: null })),
+      },
+    };
   }
 }

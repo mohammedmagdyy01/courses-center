@@ -1,18 +1,38 @@
-import { Prisma, UserRole } from "@prisma/client";
+import { PaymentMethod, Prisma, UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { PaymentsRepository, PaymentWithRelations } from "./payments.repository.js";
-import { CreatePaymentInput, ReviewPaymentInput } from "./payments.schemas.js";
+import {
+  CreatePaymentInput,
+  PaymentAccountInput,
+  PlatformCommissionInput,
+  PlatformPaymentAccountInput,
+  ReviewPaymentInput,
+  ConfirmTrainerPayoutInput,
+  DisputeTrainerPayoutInput,
+  TrainerPayoutInput,
+  ResolveTrainerPayoutDisputeInput,
+  RefundPaymentInput,
+} from "./payments.schemas.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { VideoStorageService } from "../progress/video-storage.service.js";
+import { calculatePaymentSplit } from "./payment-split.js";
 
 export type PaymentActor = { sub: string; role: UserRole };
+
+export const paymentMethods = [
+  "BANK_TRANSFER",
+  "INSTAPAY",
+  "VODAFONE_CASH",
+] as const;
 
 export class PaymentsService {
   constructor(
     private readonly repository: PaymentsRepository,
     private readonly notifications: NotificationsService,
+    private readonly videoStorage: VideoStorageService,
   ) {}
 
-  list(actor: PaymentActor) {
+  async list(actor: PaymentActor, page: number, pageSize: number, search: string) {
     const where: Prisma.PaymentWhereInput =
       actor.role === UserRole.ADMIN
         ? {}
@@ -20,7 +40,227 @@ export class PaymentsService {
           ? { enrollment: { course: { trainerId: actor.sub } } }
           : { enrollment: { userId: actor.sub } };
 
-    return this.repository.findMany(where);
+    const result = await this.repository.findMany(where, page, pageSize, search);
+    return {
+      ...result,
+      payments: result.payments.map((payment) => actor.role === UserRole.ADMIN
+        ? this.withSignedProofUrl(payment)
+        : { ...payment, proofUrl: null, proofPublicId: null }),
+    };
+  }
+
+  async getPaymentMethods(enrollmentId: string | undefined, actor: PaymentActor) {
+    if (!enrollmentId) return [];
+
+    if (actor.role !== UserRole.USER) {
+      throw new AppError(403, "Only users can view payment methods");
+    }
+
+    const enrollment = await this.repository.findEnrollmentById(enrollmentId);
+    if (!enrollment || enrollment.user.id !== actor.sub) {
+      throw new AppError(404, "Enrollment not found");
+    }
+
+    const commissionPercent = await this.repository.getCommissionPercent();
+    if (!commissionPercent) {
+      throw new AppError(503, "Platform commission must be configured before accepting payments");
+    }
+
+    const accounts = await this.repository.findPlatformPaymentAccounts();
+    return accounts.map((account) => ({
+      id: account.id,
+      accountId: account.id,
+      method: account.method,
+      label: account.label,
+      instructions: {
+        value: account.value,
+        accountName: account.accountName ?? "",
+        ...(account.instructions ? { note: account.instructions } : {}),
+      },
+    }));
+  }
+
+  listPlatformPaymentAccounts() {
+    return this.repository.listPlatformPaymentAccounts();
+  }
+
+  createPlatformPaymentAccount(input: PlatformPaymentAccountInput) {
+    return this.repository.createPlatformPaymentAccount(input);
+  }
+
+  updatePlatformPaymentAccount(id: string, input: Partial<PlatformPaymentAccountInput>) {
+    return this.repository.updatePlatformPaymentAccount(id, input);
+  }
+
+  deletePlatformPaymentAccount(id: string) {
+    return this.repository.deletePlatformPaymentAccount(id);
+  }
+
+  async getPlatformCommission() {
+    const commissionPercent = await this.repository.getCommissionPercent();
+    return { commissionPercent: commissionPercent?.toNumber() ?? null };
+  }
+
+  async setPlatformCommission(input: PlatformCommissionInput) {
+    return this.repository.saveCommissionPercent(new Prisma.Decimal(input.commissionPercent));
+  }
+
+  async getTrainerBalance(trainerId: string) {
+    const balance = await this.repository.getTrainerBalance(trainerId);
+    return { trainerId, availableBalance: balance.toNumber() };
+  }
+
+  async listTrainerPayouts(actor: PaymentActor) {
+    const payouts = await this.repository.listTrainerPayouts(actor.role === UserRole.ADMIN ? undefined : actor.sub);
+    return payouts.map((payout) => ({ ...payout, amount: payout.amount.toNumber() }));
+  }
+
+  async createTrainerPayout(input: TrainerPayoutInput, reviewerId: string) {
+    try {
+      const payout = await this.repository.createTrainerPayout({
+        ...input,
+        amount: new Prisma.Decimal(input.amount),
+        reviewedById: reviewerId,
+      });
+      console.info(JSON.stringify({
+        level: "info",
+        event: "trainer_payout_recorded",
+        payoutId: payout.id,
+        trainerId: payout.trainerId,
+        reviewerId,
+        amount: payout.amount.toString(),
+        transferReference: payout.transferReference,
+      }));
+      await this.notifyWithoutFailing([{
+        userId: payout.trainerId,
+        type: "TRAINER_PAYOUT_SENT",
+        title: "Trainer payout sent",
+        message: `A transfer of EGP ${payout.amount.toFixed(2)} was recorded with reference ${payout.transferReference}. Confirm receipt from your payment page or dispute it if it did not arrive.`,
+      }]);
+      return payout;
+    } catch (error) {
+      if (hasErrorCode(error, "PAYOUT_ACCOUNT_NOT_FOUND")) throw new AppError(404, "Active trainer payout account not found");
+      if (hasErrorCode(error, "PAYOUT_EXCEEDS_BALANCE")) throw new AppError(409, "Payout exceeds the trainer's available balance");
+      if (isTransactionReferenceConflict(error)) throw new AppError(409, "This payout reference was already used");
+      throw error;
+    }
+  }
+
+  async confirmTrainerPayout(payoutId: string, actor: PaymentActor, input: ConfirmTrainerPayoutInput) {
+    if (actor.role !== UserRole.TRAINER) throw new AppError(403, "Only the trainer can confirm receipt of a payout");
+
+    const payout = await this.repository.confirmTrainerPayout(payoutId, actor.sub, input.confirmationNote);
+    if (!payout) throw new AppError(404, "Pending payout not found for this trainer");
+
+    console.info(JSON.stringify({
+      level: "info",
+      event: "trainer_payout_receipt_confirmed",
+      payoutId,
+      trainerId: actor.sub,
+      confirmedAt: payout.trainerConfirmedAt?.toISOString(),
+    }));
+
+    return payout;
+  }
+
+  async disputeTrainerPayout(payoutId: string, actor: PaymentActor, input: DisputeTrainerPayoutInput) {
+    if (actor.role !== UserRole.TRAINER) throw new AppError(403, "Only the trainer can dispute receipt of a payout");
+
+    const payout = await this.repository.disputeTrainerPayout(payoutId, actor.sub, input.disputeNote);
+    if (!payout) throw new AppError(404, "Awaiting payout not found for this trainer");
+
+    console.warn(JSON.stringify({
+      level: "warn",
+      event: "trainer_payout_disputed",
+      payoutId,
+      trainerId: actor.sub,
+      disputedAt: payout.disputedAt?.toISOString(),
+    }));
+
+    const admins = await this.repository.findAdminUserIds();
+    await this.notifyWithoutFailing(admins.map(({ id }) => ({
+      userId: id,
+      type: "TRAINER_PAYOUT_DISPUTED" as const,
+      title: "Trainer payout disputed",
+      message: `${payout.trainer.name} reported that payout ${payout.transferReference} was not received. Review the dispute in platform finance.`,
+    })));
+
+    return payout;
+  }
+
+  async resolveTrainerPayoutDispute(payoutId: string, actor: PaymentActor, input: ResolveTrainerPayoutDisputeInput) {
+    if (actor.role !== UserRole.ADMIN) throw new AppError(403, "Only admins can resolve payout disputes");
+
+    const payout = await this.repository.resolveTrainerPayoutDispute(
+      payoutId,
+      actor.sub,
+      input.resolution,
+      input.resolutionNote,
+    );
+    if (!payout) throw new AppError(409, "This payout is not awaiting dispute resolution");
+
+    console.info(JSON.stringify({
+      level: "info",
+      event: "trainer_payout_dispute_resolved",
+      payoutId,
+      adminId: actor.sub,
+      resolution: input.resolution,
+      resolvedAt: payout.resolvedAt?.toISOString(),
+    }));
+
+    await this.notifyWithoutFailing([{
+      userId: payout.trainerId,
+      type: "TRAINER_PAYOUT_DISPUTE_RESOLVED",
+      title: "Payout dispute resolved",
+      message: `Payout ${payout.transferReference}: ${input.resolutionNote}`,
+    }]);
+
+    return payout;
+  }
+
+  private async notifyWithoutFailing(notifications: Array<{
+    userId: string;
+    type:
+      | "TRAINER_PAYOUT_SENT"
+      | "TRAINER_PAYOUT_DISPUTED"
+      | "TRAINER_PAYOUT_DISPUTE_RESOLVED"
+      | "PAYMENT_REFUNDED"
+      | "TRAINER_EARNINGS_ADJUSTED";
+    title: string;
+    message: string;
+  }>) {
+    const results = await Promise.allSettled(notifications.map((notification) => this.notifications.create(notification)));
+    for (const result of results) {
+      if (result.status === "rejected") {
+        console.error(JSON.stringify({ level: "error", event: "payout_dispute_notification_failed", error: String(result.reason) }));
+      }
+    }
+  }
+
+  getTrainerAccounts(trainerId: string) {
+    return this.repository.findTrainerAccounts(trainerId);
+  }
+
+  getTrainerAccountsForAdmin(trainerId: string) {
+    return this.repository.findTrainerAccountsForAdmin(trainerId);
+  }
+
+  saveTrainerAccount(trainerId: string, input: PaymentAccountInput) {
+    return this.repository.createTrainerAccount(trainerId, input);
+  }
+
+  deleteTrainerAccount(trainerId: string, id: string) {
+    return this.repository.deleteTrainerAccount(trainerId, id);
+  }
+
+  async uploadProof(actor: PaymentActor, file: Express.Multer.File) {
+    if (actor.role !== UserRole.USER) {
+      throw new AppError(403, "Only users can upload payment proofs");
+    }
+    if (!file.mimetype.startsWith("image/")) {
+      throw new AppError(400, "Only image files are supported for payment proofs");
+    }
+    return this.videoStorage.uploadPaymentProof(file);
   }
 
   async getById(id: string, actor: PaymentActor) {
@@ -30,7 +270,9 @@ export class PaymentsService {
       throw new AppError(404, "Payment not found");
     }
 
-    return payment;
+    return actor.role === UserRole.ADMIN
+      ? this.withSignedProofUrl(payment)
+      : { ...payment, proofUrl: null, proofPublicId: null };
   }
 
   async create(actor: PaymentActor, input: CreatePaymentInput) {
@@ -47,24 +289,47 @@ export class PaymentsService {
       throw new AppError(409, "This enrollment is not waiting for payment");
     }
 
-    if (await this.repository.findPendingByEnrollment(input.enrollmentId)) {
-      throw new AppError(409, "This enrollment already has a pending payment");
+    const paymentAccount = await this.repository.findActivePlatformPaymentAccount(input.platformPaymentAccountId);
+    if (!paymentAccount || !isPlatformPaymentMethod(paymentAccount.method) || paymentAccount.method !== input.method) {
+      throw new AppError(400, "The selected platform payment account is not available");
     }
+    const commissionPercent = await this.repository.getCommissionPercent();
+    if (!commissionPercent) throw new AppError(503, "Platform commission must be configured before accepting payments");
+    const amount = new Prisma.Decimal(enrollment.course.price);
+    const { platformAmount, trainerNetAmount } = calculatePaymentSplit(amount, commissionPercent);
 
-    return this.repository.create({
-      enrollmentId: input.enrollmentId,
-      amount: new Prisma.Decimal(enrollment.course.price),
-      transactionRef: input.transactionRef,
-      proofUrl: input.proofUrl,
-    });
+    try {
+      const payment = await this.repository.create({
+        enrollmentId: input.enrollmentId,
+        platformPaymentAccountId: paymentAccount.id,
+        platformAccountLabel: paymentAccount.label,
+        platformAccountValue: paymentAccount.value,
+        platformPaymentMethod: paymentAccount.method,
+        amount,
+        commissionPercent,
+        platformAmount,
+        trainerNetAmount,
+        method: input.method,
+        transactionRef: input.transactionRef,
+        proofUrl: input.proofUrl,
+        proofPublicId: input.proofPublicId,
+      });
+      return this.withSignedProofUrl(payment);
+    } catch (error) {
+      if (isPaymentConflict(error)) {
+        throw new AppError(409, "This enrollment already has a pending payment");
+      }
+      if (isTransactionReferenceConflict(error)) {
+        throw new AppError(409, "This transaction reference was already used");
+      }
+      throw error;
+    }
   }
 
   async review(id: string, actor: PaymentActor, input: ReviewPaymentInput) {
-    if (actor.role !== UserRole.ADMIN) {
-      throw new AppError(403, "Only admins can review payments");
-    }
-
     const payment = await this.getById(id, actor);
+
+    if (actor.role !== UserRole.ADMIN) throw new AppError(403, "Only admins can verify platform transfers");
 
     if (payment.status !== "PENDING") {
       throw new AppError(409, "This payment has already been reviewed");
@@ -84,7 +349,59 @@ export class PaymentsService {
           ? "Your payment was verified and your enrollment is now active."
           : `Your payment was rejected: ${input.rejectionReason}`,
     });
-    return reviewedPayment;
+    return this.withSignedProofUrl(reviewedPayment);
+  }
+
+  async refundVerifiedPayment(id: string, actor: PaymentActor, input: RefundPaymentInput) {
+    if (actor.role !== UserRole.ADMIN) throw new AppError(403, "Only admins can process refunds");
+
+    let result;
+    try {
+      result = await this.repository.refundVerifiedPayment({
+        paymentId: id,
+        refundReference: input.refundReference,
+        reason: input.reason,
+        processedById: actor.sub,
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new AppError(409, "This refund reference has already been used");
+      }
+      throw error;
+    }
+
+    const refund = result.refund;
+    const user = result.payment.enrollment.user;
+    const trainerId = result.payment.enrollment.course.trainerId;
+    const notifications = [
+      {
+        userId: user.id,
+        type: "PAYMENT_REFUNDED" as const,
+        title: "Course payment refunded",
+        message: `Your full payment of EGP ${refund.amount.toFixed(2)} was refunded. Course access has been cancelled. Reference: ${refund.refundReference}.`,
+      },
+      {
+        userId: trainerId,
+        type: "TRAINER_EARNINGS_ADJUSTED" as const,
+        title: "Trainer earnings adjusted",
+        message: `A full student refund adjusted your course earnings by EGP ${result.payment.trainerNetAmount.toFixed(2)}. The amount is reflected in your trainer balance.`,
+      },
+    ];
+    await this.notifyWithoutFailing(notifications);
+
+    console.info(JSON.stringify({
+      level: "info",
+      event: "verified_payment_refunded",
+      paymentId: id,
+      refundId: refund.id,
+      refundReference: refund.refundReference,
+      amount: refund.amount.toString(),
+      platformImpact: result.payment.platformAmount.toString(),
+      trainerImpact: result.payment.trainerNetAmount.toString(),
+      processedById: actor.sub,
+    }));
+
+    return result;
   }
 
   private canView(payment: PaymentWithRelations, actor: PaymentActor) {
@@ -94,4 +411,32 @@ export class PaymentsService {
       (actor.role === UserRole.TRAINER && payment.enrollment.course.trainerId === actor.sub)
     );
   }
+
+  private withSignedProofUrl<T extends { proofUrl: string | null; proofPublicId?: string | null }>(payment: T) {
+    return {
+      ...payment,
+      proofUrl: payment.proofPublicId
+        ? this.videoStorage.getSignedUrl(payment.proofPublicId, "image")
+        : payment.proofUrl,
+    };
+  }
+}
+
+function hasErrorCode(error: unknown, code: string): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === code;
+}
+
+function isPlatformPaymentMethod(method: PaymentMethod): method is Exclude<PaymentMethod, "MANUAL_TRANSFER"> {
+  return method === "BANK_TRANSFER" || method === "INSTAPAY" || method === "VODAFONE_CASH";
+}
+
+
+function isPaymentConflict(error: unknown): boolean {
+  return typeof error === "object" && error !== null &&
+    "code" in error && (error.code === "PENDING_PAYMENT_EXISTS" || error.code === "P2034");
+}
+
+function isTransactionReferenceConflict(error: unknown): boolean {
+  return typeof error === "object" && error !== null &&
+    "code" in error && error.code === "P2002";
 }

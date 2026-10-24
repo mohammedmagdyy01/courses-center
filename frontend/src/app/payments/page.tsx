@@ -80,6 +80,9 @@ export default function PaymentsPage() {
                     <p className="mt-1 text-sm text-slate-600">
                       Ref: {payment.transactionRef}
                     </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Submitted {new Date(payment.createdAt).toLocaleDateString()}
+                    </p>
                   </div>
 
                   <div className="flex flex-col items-start gap-3 md:items-end">
@@ -94,6 +97,8 @@ export default function PaymentsPage() {
                       className={`rounded-full px-3 py-1 text-sm font-semibold ${
                         payment.status === "VERIFIED"
                           ? "bg-emerald-100 text-emerald-700"
+                          : payment.status === "REFUNDED"
+                            ? "bg-slate-100 text-slate-700"
                           : payment.status === "REJECTED"
                             ? "bg-red-100 text-red-700"
                             : "bg-amber-100 text-amber-700"
@@ -107,6 +112,12 @@ export default function PaymentsPage() {
                 {payment.rejectionReason && (
                   <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                     Rejection reason: {payment.rejectionReason}
+                  </div>
+                )}
+                {payment.refund && (
+                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                    Full refund recorded: {formatPrice(payment.refund.amount)} · Reference {payment.refund.refundReference}
+                    <p className="mt-1">{payment.refund.reason}</p>
                   </div>
                 )}
               </div>

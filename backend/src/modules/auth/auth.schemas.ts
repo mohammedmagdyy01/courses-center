@@ -12,6 +12,20 @@ export const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+export const verifyEmailSchema = z.object({
+  email: z.string().trim().email().toLowerCase(),
+  code: z.string().regex(/^\d{6}$/, "Verification code must be 6 digits"),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email().toLowerCase(),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(32),
+  newPassword: strongPasswordSchema,
+});
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1),
@@ -24,4 +38,7 @@ export const changePasswordSchema = z
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

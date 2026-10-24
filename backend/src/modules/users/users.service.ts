@@ -1,4 +1,3 @@
-import { User } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { hashPassword } from "../auth/password.js";
 import { toPublicUser } from "./user.mapper.js";
@@ -7,6 +6,19 @@ import { CreateTrainerInput, UpdateTrainerInput } from "./users.schemas.js";
 
 export class UsersService {
   constructor(private readonly repository: UsersRepository) {}
+
+  async listUsers(page: number, pageSize: number, search: string) {
+    const result = await this.repository.findMany(page, pageSize, search);
+    return { users: result.users.map(toPublicUser), total: result.total };
+  }
+
+  async getUserById(id: string) {
+    const user = await this.repository.findById(id);
+    if (!user) {
+      throw new AppError(404, "User not found");
+    }
+    return toPublicUser(user);
+  }
 
   async listTrainers() {
     const trainers = await this.repository.findTrainers();
@@ -28,6 +40,18 @@ export class UsersService {
     return toPublicUser(trainer);
   }
 
+  async updateUser(id: string, input: UpdateTrainerInput) {
+    try {
+      const user = await this.repository.updateUser(id, input);
+      return toPublicUser(user);
+    } catch (error) {
+      if (isRecordNotFoundError(error)) {
+        throw new AppError(404, "User not found");
+      }
+      throw error;
+    }
+  }
+
   async updateTrainer(id: string, input: UpdateTrainerInput) {
     try {
       const trainer = await this.repository.updateTrainer(id, input);
@@ -39,8 +63,26 @@ export class UsersService {
       throw error;
     }
   }
+
+  async deleteUser(id: string) {
+    try {
+      await this.repository.deleteById(id);
+    } catch (error) {
+      if (isRecordNotFoundError(error)) {
+        throw new AppError(404, "User not found");
+      }
+      if (isForeignKeyConstraintError(error)) {
+        throw new AppError(409, "User cannot be deleted because they have related records");
+      }
+      throw error;
+    }
+  }
 }
 
 function isRecordNotFoundError(error: unknown): error is { code: "P2025" } {
   return typeof error === "object" && error !== null && "code" in error && error.code === "P2025";
+}
+
+function isForeignKeyConstraintError(error: unknown): error is { code: "P2003" | "P2004" } {
+  return typeof error === "object" && error !== null && "code" in error && (error.code === "P2003" || error.code === "P2004");
 }

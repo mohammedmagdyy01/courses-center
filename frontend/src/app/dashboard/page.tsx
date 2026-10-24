@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getCurrentUser, logoutUser } from "@/services/auth";
 import { PublicUser } from "@/types/auth";
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [user, setUser] = useState<PublicUser | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -26,7 +28,8 @@ export default function DashboardPage() {
 
   async function handleLogout() {
     await logoutUser();
-    window.location.href = "/login";
+    router.push("/login");
+    router.refresh();
   }
 
   if (loading) {
@@ -62,13 +65,21 @@ export default function DashboardPage() {
             <p className="mt-1 text-sm text-slate-500">{user.email} • {user.role}</p>
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             {user.role === "TRAINER" && (
               <Link
                 href="/trainer/dashboard"
                 className="rounded-xl bg-cyan-600 px-4 py-2 font-medium text-white transition hover:bg-cyan-700"
               >
                 Trainer Hub
+              </Link>
+            )}
+            {user.role === "ADMIN" && (
+              <Link
+                href="/admin/dashboard"
+                className="rounded-xl bg-violet-600 px-4 py-2 font-medium text-white transition hover:bg-violet-700"
+              >
+                Admin Hub
               </Link>
             )}
             <button
@@ -127,6 +138,19 @@ export default function DashboardPage() {
             <p className="mt-1 text-xs text-slate-500">Notifications</p>
           </Link>
         </div>
+
+        {user.role === "USER" && (
+          <section className="mt-8 flex flex-col gap-5 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:flex-row sm:items-center sm:justify-between" aria-labelledby="trainer-application-title">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">Teach on Courses Center</p>
+              <h2 id="trainer-application-title" className="mt-2 text-xl font-bold text-slate-900">Become a trainer</h2>
+              <p className="mt-1 text-sm text-slate-600">Tell us about your teaching interests and experience.</p>
+            </div>
+            <Link href="/trainer-application" className="inline-flex shrink-0 items-center justify-center rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800">
+              Apply to become a trainer
+            </Link>
+          </section>
+        )}
       </div>
     </main>
   );
