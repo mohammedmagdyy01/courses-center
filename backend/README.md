@@ -57,7 +57,7 @@ Full refunds are manual in this MVP: an admin sends the refund outside the app f
 
 Authentication uses an HttpOnly `accessToken` cookie. The frontend must use requests with credentials enabled and the backend CORS origin must match `FRONTEND_URL`.
 
-Admins can invite another administrator from **Admin > Manage Users**. The invitation link expires after 24 hours; the recipient sets their name and password before the account is created or an existing `USER` account is promoted. Configure `RESEND_API_KEY` and `EMAIL_FROM` to send invitation emails. In development without a Resend key, the link is written to the backend log instead.
+Admins can invite another administrator from **Admin > Manage Users**. The invitation link expires after 24 hours; the recipient sets their name and password before the account is created or an existing `USER` account is promoted. Configure `RESEND_API_KEY` and `EMAIL_FROM` to send invitation, email verification, and password reset messages. Production startup requires a Resend API key and a sender address other than the Resend onboarding default. If email delivery is not configured or the provider rejects a message, the request fails explicitly; sensitive invitation links, reset URLs, and verification codes are never written to logs. Set up Resend in development too if testing these email flows.
 
 All course prices, payments, commissions, refunds, and trainer payouts are denominated in Egyptian pounds (EGP). Existing course prices are confirmed as EGP; the database stores decimals without per-record currency codes, so no currency conversion is performed.
 

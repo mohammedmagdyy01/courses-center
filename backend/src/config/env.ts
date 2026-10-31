@@ -19,6 +19,24 @@ const envSchema = z.object({
   PAYMENT_BANK_ACCOUNT_NUMBER: z.string().trim().max(100).optional(),
   PAYMENT_INSTAPAY_HANDLE: z.string().trim().max(100).optional(),
   PAYMENT_VODAFONE_CASH_NUMBER: z.string().trim().max(50).optional(),
+}).superRefine((values, context) => {
+  if (values.NODE_ENV === "production") {
+    if (!values.RESEND_API_KEY) {
+      context.addIssue({
+        code: "custom",
+        path: ["RESEND_API_KEY"],
+        message: "RESEND_API_KEY is required in production",
+      });
+    }
+
+    if (values.EMAIL_FROM.toLowerCase().endsWith("@resend.dev")) {
+      context.addIssue({
+        code: "custom",
+        path: ["EMAIL_FROM"],
+        message: "EMAIL_FROM must use a verified sender address in production",
+      });
+    }
+  }
 });
 
 export const env = envSchema.parse(process.env);
