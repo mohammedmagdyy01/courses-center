@@ -1,13 +1,19 @@
 import { apiFetch } from "@/lib/api";
 import { AuthResponse, LoginPayload, PublicUser, RegisterPayload } from "@/types/auth";
 
+export const AUTH_STATE_CHANGED_EVENT = "courses-center:auth-state-changed";
+
+function publishAuthState(user: PublicUser | null) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent<PublicUser | null>(AUTH_STATE_CHANGED_EVENT, { detail: user }));
+  }
+}
+
 export async function registerUser(payload: RegisterPayload) {
-  const response = await apiFetch<AuthResponse>("/auth/register", {
+  return apiFetch<AuthResponse>("/auth/register", {
     method: "POST",
     body: JSON.stringify(payload),
   });
-
-  return response;
 }
 
 export async function verifyEmail(email: string, code: string) {
@@ -15,15 +21,17 @@ export async function verifyEmail(email: string, code: string) {
     method: "POST",
     body: JSON.stringify({ email, code }),
   });
+  publishAuthState(response.user);
   return response;
 }
 
-export async function loginUser(payload: LoginPayload) {
-  const response = await apiFetch<AuthResponse>("/auth/login", {
+export async function loginUser(payload: LoginPayload): Promise<{ user: PublicUser }> {
+  const response = await apiFetch<{ user: PublicUser }>("/auth/login", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 
+  publishAuthState(response.user);
   return response;
 }
 
@@ -51,9 +59,11 @@ export async function changePassword(currentPassword: string, newPassword: strin
     method: "POST",
     body: JSON.stringify({ currentPassword, newPassword }),
   });
+  publishAuthState(response.user);
   return response.user;
 }
 
 export async function logoutUser() {
   await apiFetch<void>("/auth/logout", { method: "POST" });
+  publishAuthState(null);
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getCurrentUser, logoutUser } from "@/services/auth";
+import { AUTH_STATE_CHANGED_EVENT, getCurrentUser, logoutUser } from "@/services/auth";
 import { PublicUser } from "@/types/auth";
 
 type NavigationItem = {
@@ -48,18 +48,37 @@ export function PlatformNavigation({ section }: PlatformNavigationProps) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [open, setOpen] = useState(false);
+  const hideNavigation = !section && (pathname === "/" || pathname.startsWith("/admin") || pathname.startsWith("/trainer"));
 
   useEffect(() => {
+    if (hideNavigation) {
+      return;
+    }
+
+    let authChanged = false;
+    function handleAuthStateChanged(event: Event) {
+      authChanged = true;
+      setUser((event as CustomEvent<PublicUser | null>).detail);
+      setAuthLoaded(true);
+    }
+
+    window.addEventListener(AUTH_STATE_CHANGED_EVENT, handleAuthStateChanged);
     getCurrentUser()
-      .then(setUser)
-      .catch(() => setUser(null))
+      .then((currentUser) => {
+        if (!authChanged) setUser(currentUser);
+      })
+      .catch(() => {
+        if (!authChanged) setUser(null);
+      })
       .finally(() => setAuthLoaded(true));
-  }, []);
+
+    return () => window.removeEventListener(AUTH_STATE_CHANGED_EVENT, handleAuthStateChanged);
+  }, [hideNavigation]);
 
   const items = section ? sectionItems[section] : sharedItems;
   const sectionLabel = section === "admin" ? "Administration" : section === "trainer" ? "Teaching Studio" : "Learning Space";
 
-  if (!section && (pathname === "/" || pathname.startsWith("/admin") || pathname.startsWith("/trainer"))) {
+  if (hideNavigation) {
     return null;
   }
 
@@ -71,15 +90,15 @@ export function PlatformNavigation({ section }: PlatformNavigationProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-360 items-center justify-between px-4 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/90 shadow-[0_4px_24px_rgba(23,41,35,0.035)] backdrop-blur-xl">
+        <div className="mx-auto flex h-[4.25rem] max-w-360 items-center justify-between px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             {section && (
               <button
                 type="button"
                 aria-label="Open navigation"
                 onClick={() => setOpen(true)}
-                className="rounded-lg p-2 text-slate-600 transition hover:bg-slate-100 lg:hidden"
+                className="rounded-xl p-2 text-slate-600 transition hover:bg-slate-100 lg:hidden"
               >
                 <span className="block h-0.5 w-5 bg-current" />
                 <span className="mt-1 block h-0.5 w-5 bg-current" />
@@ -87,23 +106,30 @@ export function PlatformNavigation({ section }: PlatformNavigationProps) {
               </button>
             )}
             <Link href="/" className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#cf7652] font-black text-white">C</span>
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-cyan-700 text-lg font-black text-white shadow-sm shadow-cyan-900/15">C</span>
               <span className="font-bold tracking-tight text-slate-900">Courses Center</span>
             </Link>
           </div>
 
           <div className="flex items-center gap-3">
-            {user && <span className="hidden text-sm text-slate-500 sm:inline">{user.name}</span>}
+            {user && (
+              <span className="hidden items-center gap-2 text-sm font-medium text-slate-600 sm:inline-flex">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-cyan-50 text-xs font-bold text-cyan-800">
+                  {user.name.trim().charAt(0).toUpperCase()}
+                </span>
+                {user.name}
+              </span>
+            )}
             {user ? (
               <button
                 type="button"
                 onClick={handleLogout}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
               >
                 Log out
               </button>
             ) : authLoaded ? (
-              <Link href="/login" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-700">
+              <Link href="/login" className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-800">
                 Log in
               </Link>
             ) : (
@@ -114,20 +140,21 @@ export function PlatformNavigation({ section }: PlatformNavigationProps) {
       </header>
 
       {section && (
-        <aside className="fixed bottom-0 left-0 top-16 z-30 hidden w-64 border-r border-slate-200 bg-white/80 px-4 py-6 backdrop-blur-xl lg:block">
-          <div className="mb-6 px-3">
+        <aside className="fixed bottom-0 left-0 top-[4.25rem] z-30 hidden w-64 border-r border-slate-200/80 bg-white/85 px-4 py-7 backdrop-blur-xl lg:block">
+          <div className="mb-7 px-3">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Workspace</p>
-            <p className="mt-2 text-lg font-bold text-slate-900">{sectionLabel}</p>
+            <p className="mt-2 text-lg font-bold tracking-tight text-slate-900">{sectionLabel}</p>
           </div>
           <nav className="space-y-1" aria-label={`${sectionLabel} navigation`}>
             {items.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={isActive(pathname, item.href) ? "page" : undefined}
                 className={`block rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                   isActive(pathname, item.href)
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    ? "bg-cyan-800 text-white shadow-sm shadow-cyan-950/10"
+                    : "text-slate-600 hover:bg-cyan-50 hover:text-cyan-900"
                 }`}
               >
                 {item.label}
@@ -159,7 +186,8 @@ export function PlatformNavigation({ section }: PlatformNavigationProps) {
                   key={item.href}
                   href={item.href}
                   onClick={() => setOpen(false)}
-                  className={`block rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive(pathname, item.href) ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                  aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                  className={`block rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive(pathname, item.href) ? "bg-cyan-800 text-white" : "text-slate-600 hover:bg-cyan-50 hover:text-cyan-900"}`}
                 >
                   {item.label}
                 </Link>

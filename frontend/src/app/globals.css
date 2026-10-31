@@ -1,10 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f2f5f0;
-  --foreground: #172923;
+  --background: #f7f8f4;
+  --foreground: #152b23;
   --card: #ffffff;
-  --border: #dce5df;
+  --border: #e0e8e1;
+  --brand: #17684f;
+  --brand-strong: #10513e;
+  --brand-warm: #d9825f;
 }
 
 @theme inline {
@@ -55,22 +58,46 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  text-rendering: optimizeLegibility;
 }
 
 .platform-canvas {
   min-height: 100%;
   background-color: var(--background);
   background-image:
-    linear-gradient(135deg, rgba(37, 116, 89, 0.045), transparent 42%),
-    linear-gradient(315deg, rgba(189, 101, 69, 0.045), transparent 38%),
-    repeating-linear-gradient(0deg, transparent 0 31px, rgba(23, 41, 35, 0.018) 32px);
+    radial-gradient(ellipse at 12% 0%, rgba(52, 139, 109, 0.08), transparent 34rem),
+    radial-gradient(ellipse at 92% 18%, rgba(217, 130, 95, 0.06), transparent 28rem);
 }
 
 * {
   box-sizing: border-box;
 }
 
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid rgba(37, 116, 89, 0.55);
+  outline-offset: 3px;
+}
+
 ::selection {
   background: rgba(91, 169, 135, 0.28);
-  color: #172923;
+  color: var(--foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

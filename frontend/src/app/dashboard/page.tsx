@@ -1,13 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getCurrentUser, logoutUser } from "@/services/auth";
+import { getCurrentUser } from "@/services/auth";
 import { PublicUser } from "@/types/auth";
 
 export default function DashboardPage() {
-  const router = useRouter();
   const [user, setUser] = useState<PublicUser | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -25,12 +23,6 @@ export default function DashboardPage() {
 
     load();
   }, []);
-
-  async function handleLogout() {
-    await logoutUser();
-    router.push("/login");
-    router.refresh();
-  }
 
   if (loading) {
     return (
@@ -82,13 +74,6 @@ export default function DashboardPage() {
                 Admin Hub
               </Link>
             )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rounded-xl border border-slate-300 px-4 py-2 font-medium text-slate-700 transition hover:bg-slate-50"
-            >
-              Logout
-            </button>
           </div>
         </div>
 
