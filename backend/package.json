@@ -5,8 +5,10 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "dev:nest": "tsx watch src/nest/main.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "start:nest": "node dist/nest/main.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed-admin": "tsx scripts/seed-admin.ts",
@@ -16,8 +18,14 @@
     "test:integration": "node --import tsx --test tests/**/*.integration.test.ts"
   },
   "dependencies": {
+    "@nestjs/common": "^11.2.12",
+    "@nestjs/config": "^4.0.4",
+    "@nestjs/core": "^11.2.12",
+    "@nestjs/platform-express": "^11.2.12",
     "@prisma/client": "^6.19.0",
     "bcryptjs": "^3.0.2",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
     "cloudinary": "^2.11.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
@@ -28,6 +36,8 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "multer": "^2.3.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
     "zod": "^4.0.17"
   },
   "devDependencies": {
