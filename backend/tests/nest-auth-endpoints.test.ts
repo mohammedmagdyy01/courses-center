@@ -22,7 +22,6 @@ process.env.RESEND_API_KEY = "test-resend-key";
 process.env.EMAIL_FROM = "nest-auth-tests@example.test";
 process.env.FRONTEND_URL = testFrontendOrigin;
 
-const { ConfigModule } = await import("@nestjs/config");
 const { Module } = await import("@nestjs/common");
 const { APP_FILTER, NestFactory } = await import("@nestjs/core");
 const { env } = await import("../src/config/env.js");
@@ -194,13 +193,7 @@ const fakeDelegates = {
 
 class NestAuthTestModule {}
 Module({
-  imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-      ignoreEnvFile: true,
-    }),
-    AuthModule,
-  ],
+  imports: [AuthModule],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],
 })(NestAuthTestModule);
 
@@ -697,7 +690,9 @@ test("POST /logout requires authentication and clears the existing access cookie
 
 test("production login cookies retain the Secure attribute", async () => {
   const previousNodeEnv = process.env.NODE_ENV;
+  const previousValidatedNodeEnv = env.NODE_ENV;
   process.env.NODE_ENV = "production";
+  env.NODE_ENV = "production";
 
   try {
     const { AuthController } = await import(
@@ -728,6 +723,7 @@ test("production login cookies retain the Secure attribute", async () => {
     });
   } finally {
     process.env.NODE_ENV = previousNodeEnv;
+    env.NODE_ENV = previousValidatedNodeEnv;
   }
 });
 

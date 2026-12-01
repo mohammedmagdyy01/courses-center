@@ -7,13 +7,14 @@ import helmet from "helmet";
 import morgan from "morgan";
 import { randomUUID } from "node:crypto";
 import { NestFactory } from "@nestjs/core";
+import { env } from "../config/env.js";
 import { AppModule } from "./app.module.js";
 import { createGlobalValidationPipe } from "./common/validation/validation.pipe.js";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
-  const port = Number(process.env.NEST_PORT ?? 4001);
-  const frontendOrigin = process.env.FRONTEND_URL ?? "http://localhost:3000";
+  const port = env.PORT;
+  const frontendOrigin = env.FRONTEND_URL;
   const originPolicy: NonNullable<CorsOptions["origin"]> = (requestOrigin, callback) => {
     if (!requestOrigin || requestOrigin === frontendOrigin) {
       callback(null, true);

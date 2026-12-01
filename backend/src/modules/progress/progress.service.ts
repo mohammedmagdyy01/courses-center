@@ -8,6 +8,7 @@ import {
   UpdateLessonInput,
   UpdateProgressInput,
 } from "./progress.schemas.js";
+import type { UploadedFile } from "../../utils/uploaded-file.js";
 
 export type ProgressActor = { sub: string; role: UserRole };
 
@@ -53,7 +54,7 @@ export class ProgressService {
   async uploadLessonVideo(
     id: string,
     actor: ProgressActor,
-    file: Express.Multer.File,
+    file: UploadedFile,
   ) {
     const lesson = await this.ensureLessonExists(id);
     this.ensureCourseManager(actor, lesson.course.trainerId);

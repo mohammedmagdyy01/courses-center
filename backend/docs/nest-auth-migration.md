@@ -1,6 +1,6 @@
 # NestJS Authentication Migration
 
-The NestJS application exposes the migrated authentication API on its configured Nest port. The existing Express application remains operational on its own port and continues to expose the same authentication routes.
+The NestJS application is the default backend entry point and exposes the migrated authentication API on the configured `PORT`. The legacy Express entry point remains available temporarily as `npm run dev:express`.
 
 ## Endpoints
 
@@ -15,7 +15,7 @@ The NestJS application exposes the migrated authentication API on its configured
 | `POST /api/auth/change-password` | Valid Bearer token or `accessToken` cookie | `200` with `{ "user": ... }` |
 | `POST /api/auth/logout` | Valid Bearer token or `accessToken` cookie | `204`; clears the access-token cookie |
 
-These authentication requirements match the Express route chain in [auth.routes.ts](../src/modules/auth/auth.routes.ts) and the Nest guards in [auth.controller.ts](../src/nest/modules/auth/auth.controller.ts). The PasswordChangeGuard is not applied globally or to these routes. In particular, `/api/auth/change-password` remains usable by a user whose `mustChangePassword` flag is true.
+The PasswordChangeGuard is not applied globally or to these routes. In particular, `/api/auth/change-password` remains usable by a user whose `mustChangePassword` flag is true.
 
 ## JWT and cookie behavior
 
@@ -32,11 +32,11 @@ The existing limiter instances are applied to Nest routes in [auth.module.ts](..
 - Register and login share a limit of 20 requests per 15 minutes.
 - Verify-email, forgot-password, and reset-password share a limit of 5 requests per hour.
 
-The configured limiter uses its default in-memory store; it is process-local. Express and Nest run in separate processes, so their counters are independent. Multiple workers or servers also do not share counters. The Express admin-invitation acceptance route shares the Express password-reset limiter instance; Nest does not currently expose that route.
+The configured limiter uses its default in-memory store; it is process-local. Separate backend processes and multiple workers or servers do not share counters. Admin-invitation acceptance also shares the password-reset limiter.
 
 ## Errors
 
-The existing Express `errorHandler` has three parameters and is registered with `app.use`. Express recognizes error middleware by its four-parameter function signature, so errors may bypass it and reach Express's default HTML error handling. See [error-handler.ts](../src/middleware/error-handler.ts) and its registration in [app.ts](../src/app.ts).
+The legacy Express `errorHandler` had three parameters and was registered with `app.use`. Express recognizes error middleware by its four-parameter function signature, so errors could bypass it and reach Express's default HTML error handling.
 
 Nest uses [HttpExceptionFilter](../src/nest/http-exception.filter.ts) to return sanitized JSON error responses. Status codes for application `AppError`s are preserved, but response formats differ from Express's default HTML handling. Nest DTO validation returns a structured 400 JSON response; this differs from the current observed Express validation response.
 
@@ -44,7 +44,7 @@ If the Prisma user lookup in JwtAuthGuard fails, Nest returns HTTP 500 with `{ "
 
 ## Upload dependency resolution
 
-The lockfile resolves the shared Multer package to `2.5.0`, which is also the exact Multer dependency required by `@nestjs/platform-express`. The existing Express upload routes and Nest's HTTP exception filter therefore use the same installed Multer package. Multer `2.5.0` includes upstream security fixes relative to the prior lockfile's `2.3.0`, but its changelog also records multipart parsing behavior changes. The existing Express upload flows have not been fully characterized against those edge cases, so compatibility for unusual multipart field names and boundary-limit cases remains an unresolved risk. The version was not pinned back to `2.3.0` because that would retain known upstream vulnerabilities and conflict with Nest's exact dependency. See the [Multer changelog](https://github.com/expressjs/multer/blob/main/CHANGELOG.md).
+The lockfile resolves the shared Multer package to `2.5.0`, which is also the exact Multer dependency required by `@nestjs/platform-express`. Multer `2.5.0` includes upstream security fixes relative to the prior lockfile's `2.3.0`, but its changelog also records multipart parsing behavior changes. Compatibility for unusual multipart field names and boundary-limit cases remains an unresolved risk. The version was not pinned back to `2.3.0` because that would retain known upstream vulnerabilities and conflict with Nest's exact dependency. See the [Multer changelog](https://github.com/expressjs/multer/blob/main/CHANGELOG.md).
 
 ## CORS
 

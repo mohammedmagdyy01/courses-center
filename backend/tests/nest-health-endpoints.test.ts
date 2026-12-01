@@ -7,7 +7,6 @@ process.env.NODE_ENV = "test";
 
 const { Module } = await import("@nestjs/common");
 const { NestFactory } = await import("@nestjs/core");
-const { ConfigService } = await import("@nestjs/config");
 const { AppController } = await import("../src/nest/app.controller.js");
 const { AppService } = await import("../src/nest/app.service.js");
 const { PrismaService } = await import("../src/nest/prisma/prisma.service.js");
@@ -70,10 +69,13 @@ test("the API remains available when the database is unavailable and readiness r
     controllers: [AppController],
     providers: [
       AppService,
-      PrismaService,
       {
-        provide: ConfigService,
-        useValue: { getOrThrow: () => "postgresql://test:test@127.0.0.1:1/test?connect_timeout=1" },
+        provide: PrismaService,
+        useValue: {
+          $queryRaw: async () => {
+            throw new Error("sensitive database failure details");
+          },
+        },
       },
     ],
   })(UnavailableDatabaseTestModule);

@@ -1,6 +1,6 @@
-# Courses Center API
+# Courses Center Backend
 
-Express API for the Courses Center platform.
+NestJS API for the Courses Center platform.
 
 ## Setup
 
@@ -26,7 +26,8 @@ npm run db:seed-categories
 npm run dev
 ```
 
-The API runs on `http://localhost:4000` by default. Health check: `GET /health`.
+The NestJS API runs on `http://localhost:4000` by default. Health check: `GET /health`; readiness check: `GET /ready`.
+While the legacy Express server is retained for the cutover checkpoint, it can be started separately with `npm run dev:express`.
 
 ## Validation
 

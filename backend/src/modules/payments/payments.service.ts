@@ -16,6 +16,7 @@ import {
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { VideoStorageService } from "../progress/video-storage.service.js";
 import { calculatePaymentSplit } from "./payment-split.js";
+import type { UploadedFile } from "../../utils/uploaded-file.js";
 
 export type PaymentActor = { sub: string; role: UserRole };
 
@@ -253,7 +254,7 @@ export class PaymentsService {
     return this.repository.deleteTrainerAccount(trainerId, id);
   }
 
-  async uploadProof(actor: PaymentActor, file: Express.Multer.File) {
+  async uploadProof(actor: PaymentActor, file: UploadedFile) {
     if (actor.role !== UserRole.USER) {
       throw new AppError(403, "Only users can upload payment proofs");
     }

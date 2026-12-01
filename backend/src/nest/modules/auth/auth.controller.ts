@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Response } from "express";
+import { env } from "../../../config/env.js";
 import { ACCESS_TOKEN_COOKIE } from "../../../modules/auth/token.js";
 import type {
   ChangePasswordInput,
@@ -33,7 +34,7 @@ import { VerifyEmailDto } from "./dto/verify-email.dto.js";
 const accessTokenCookieOptions = {
   httpOnly: true,
   sameSite: "lax" as const,
-  secure: process.env.NODE_ENV === "production",
+  secure: env.NODE_ENV === "production",
   maxAge: 24 * 60 * 60 * 1000,
 };
 

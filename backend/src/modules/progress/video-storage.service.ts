@@ -2,9 +2,10 @@ import { v2 as cloudinary } from "cloudinary";
 import { Readable } from "node:stream";
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/app-error.js";
+import type { UploadedFile } from "../../utils/uploaded-file.js";
 
 export class VideoStorageService {
-  async uploadLessonVideo(file: { buffer: Buffer; mimetype: string }, title: string) {
+  async uploadLessonVideo(file: UploadedFile, title: string) {
     if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
       throw new AppError(503, "Video storage is not configured");
     }
@@ -36,7 +37,7 @@ export class VideoStorageService {
     });
   }
 
-  async uploadPaymentProof(file: { buffer: Buffer; mimetype: string }) {
+  async uploadPaymentProof(file: UploadedFile) {
     if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
       throw new AppError(503, "Image storage is not configured");
     }

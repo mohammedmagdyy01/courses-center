@@ -26,6 +26,7 @@ const { ProgressService } = await import("../src/modules/progress/progress.servi
 const { TrainerApplicationsService } = await import("../src/modules/trainer-applications/trainer-applications.service.js");
 const { AdminInvitationsService } = await import("../src/modules/admin-invitations/admin-invitations.service.js");
 const { PaymentsService } = await import("../src/modules/payments/payments.service.js");
+const { StatsService } = await import("../src/modules/stats/stats.service.js");
 const { JwtAuthGuard } = await import("../src/nest/common/auth/jwt-auth.guard.js");
 const { PasswordChangeGuard } = await import("../src/nest/common/auth/password-change.guard.js");
 const { RolesGuard } = await import("../src/nest/common/auth/roles.guard.js");
@@ -95,6 +96,7 @@ function createServiceMock(serviceName: string) {
         case "trainerApplications.review": return { id: args[0], status: (args[2] as { status: string }).status };
         case "adminInvitations.invite": return { email: (args[0] as { email: string }).email, delivery: "sent" };
         case "adminInvitations.accept": return publicUser;
+        case "stats.getStats": return { learners: 1, courses: 1, trainers: 1, approvalHours: 1 };
         case "payments.list": return { payments: [{ id: "payment-1" }], total: 1 };
         case "payments.getPaymentMethods": return [];
         case "payments.listPlatformPaymentAccounts": return [];
@@ -142,6 +144,7 @@ Module({
   ],
   providers: [
     { provide: PrismaService, useValue: prismaMock },
+    { provide: StatsService, useValue: createServiceMock("stats") },
     { provide: UsersService, useValue: createServiceMock("users") },
     { provide: CategoriesService, useValue: createServiceMock("categories") },
     { provide: CoursesService, useValue: createServiceMock("courses") },
