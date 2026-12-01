@@ -26,6 +26,7 @@ if (testFiles.length === 0) {
 
 const result = spawnSync(process.execPath, ["--import", "tsx", "--test", ...testFiles], {
   cwd: projectRoot,
+  env: { ...process.env, NODE_ENV: "test" },
   stdio: "inherit",
 });
 

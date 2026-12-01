@@ -7,6 +7,7 @@ import dotenv from "dotenv";
 import request from "supertest";
 
 dotenv.config({ path: resolve(dirname(fileURLToPath(import.meta.url)), "../.env") });
+process.env.NODE_ENV = "test";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 

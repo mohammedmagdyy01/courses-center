@@ -15,9 +15,15 @@ test("production configuration requires Resend and a non-default sender address"
   const baseEnv = {
     ...process.env,
     NODE_ENV: "production",
+    FRONTEND_URL: "https://courses.example.test",
     DATABASE_URL: "postgresql://test:test@localhost/test",
     JWT_SECRET: "test-secret-that-is-long-enough-for-validation",
   };
+  Object.assign(baseEnv, {
+    CLOUDINARY_CLOUD_NAME: "test-cloud",
+    CLOUDINARY_API_KEY: "test-cloud-key",
+    CLOUDINARY_API_SECRET: "test-cloud-secret",
+  });
   const missingEmailConfiguration = { ...baseEnv, EMAIL_FROM: "onboarding@resend.dev" };
   delete missingEmailConfiguration.RESEND_API_KEY;
   const tsxLoaderUrl = new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url).href;

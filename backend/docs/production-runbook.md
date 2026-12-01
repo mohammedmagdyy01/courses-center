@@ -3,17 +3,25 @@
 ## Release Checklist
 
 - Deploy a tested commit to staging first and verify login, registration, course enrollment, payment review, trainer payout, payout confirmation, and payout dispute resolution.
-- Apply migrations with `npx prisma migrate deploy` from the backend release job. Do not run `migrate dev` against production.
+- Apply migrations with `npm run db:migrate:deploy` from the backend release job. The preflight requires valid PostgreSQL `DATABASE_URL` and `DIRECT_URL` values before running `prisma migrate deploy`. Do not run `db:migrate:dev` against production.
 - Keep `DATABASE_URL` and `DIRECT_URL` in the hosting provider's secret store. Use a least-privilege database role for the runtime application where the hosting/database setup permits it.
 - Set `NODE_ENV=production`, a long random `JWT_SECRET`, the exact HTTPS `FRONTEND_URL`, and `NEXT_PUBLIC_API_URL` for the deployed API.
 - Configure `RESEND_API_KEY` and a verified `EMAIL_FROM` domain. Verify an admin invite and password reset arrive at their intended mailbox.
-- Configure all Cloudinary credentials in the secret store. Verify authenticated lesson video delivery, signed URL expiry, and payment-proof access as admin versus trainer/student.
+- Configure all Cloudinary credentials in the secret store. Production startup rejects a missing or incomplete Cloudinary credential group because lesson video and payment-proof storage are required features. Verify authenticated lesson video delivery, signed URL expiry, and payment-proof access as admin versus trainer/student.
 - Configure HTTPS at the edge. Confirm the access-token cookie uses `Secure`, `HttpOnly`, and the intended `SameSite` policy for the deployed frontend/API domains.
 - Confirm CORS allows only the production frontend origin and credentials.
 - Set a production commission rate and at least one active platform collection account before accepting payments.
 - Course prices are confirmed as EGP. Keep the platform currency fixed as EGP; the app does not perform exchange-rate conversions.
 - Run frontend lint/build, backend build/unit tests, and integration tests against a disposable PostgreSQL database before release.
 - Verify `/health` and `/ready` after deployment. `/ready` checks database connectivity and should be used by the hosting platform's readiness probe.
+
+## Environment and Transaction Configuration
+
+- `NODE_ENV` must be explicitly set to `development`, `test`, or `production`. For local development, copy `.env.example` to `.env` and use `NODE_ENV=development`; deployed applications must use `NODE_ENV=production`.
+- `DATABASE_URL` and `JWT_SECRET` are required at runtime. Production additionally requires an HTTPS, non-localhost `FRONTEND_URL`, `RESEND_API_KEY`, a valid verified `EMAIL_FROM`, and all three Cloudinary credentials.
+- `DIRECT_URL` is migration-only; the Nest runtime connects using `DATABASE_URL`. The `db:migrate:deploy` command validates both migration URLs without printing their values before invoking Prisma. `db:migrate:dev` is for local development only.
+- The legacy `PAYMENT_*` variables in `.env.example` are not read by the application code. They are retained until deployment manifests and secret-store configuration are confirmed not to depend on them.
+- Serializable payment and payout transactions retry Prisma `P2034` conflicts for at most three total attempts. Delays before retries are 25 ms and 50 ms, each with 0–24 ms jitter. Only `P2034` is retried; unique violations and other errors are not. Exhaustion returns a sanitized 503 asking the caller to retry later. Notifications and other post-commit work stay outside the transaction retry.
 
 ## Payment Operations
 

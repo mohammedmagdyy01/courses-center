@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
+import { retrySerializableTransaction } from "../../utils/prisma-transaction-retry.js";
 
 const paymentInclude = {
   paymentAccount: true,
@@ -128,7 +129,7 @@ export class PaymentsRepository {
     note?: string;
     reviewedById: string;
   }) {
-    return this.database.$transaction(async (transaction) => {
+    return retrySerializableTransaction(() => this.database.$transaction(async (transaction) => {
       const [earned, refunded, paid, account] = await Promise.all([
         transaction.payment.aggregate({
           where: { status: { in: ["VERIFIED", "REFUNDED"] }, platformPaymentAccountId: { not: null }, enrollment: { course: { trainerId: data.trainerId } } },
@@ -171,7 +172,7 @@ export class PaymentsRepository {
         },
         include: { trainer: { select: { id: true, name: true, email: true } }, payoutAccount: true, reviewedBy: { select: { id: true, name: true } } },
       });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
   }
 
   async confirmTrainerPayout(payoutId: string, trainerId: string, confirmationNote?: string) {
@@ -292,7 +293,7 @@ export class PaymentsRepository {
     proofUrl?: string | null;
     proofPublicId?: string | null;
   }): Promise<PaymentWithRelations> {
-    return this.database.$transaction(async (transaction) => {
+    return retrySerializableTransaction(() => this.database.$transaction(async (transaction) => {
       const pendingPayment = await transaction.payment.findFirst({
         where: { enrollmentId: data.enrollmentId, status: "PENDING" },
         select: { id: true },
@@ -325,7 +326,7 @@ export class PaymentsRepository {
       });
     }, {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-    });
+    }));
   }
 
   review(
@@ -364,7 +365,7 @@ export class PaymentsRepository {
     reason: string;
     processedById: string;
   }) {
-    return this.database.$transaction(async (transaction) => {
+    return retrySerializableTransaction(() => this.database.$transaction(async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: data.paymentId },
         include: { enrollment: { include: { user: true, course: { select: { trainerId: true } } } } },
@@ -403,6 +404,6 @@ export class PaymentsRepository {
         refund,
         payment: updatedPayment,
       };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
   }
 }

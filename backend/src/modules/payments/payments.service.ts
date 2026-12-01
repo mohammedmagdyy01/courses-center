@@ -434,7 +434,7 @@ function isPlatformPaymentMethod(method: PaymentMethod): method is Exclude<Payme
 
 function isPaymentConflict(error: unknown): boolean {
   return typeof error === "object" && error !== null &&
-    "code" in error && (error.code === "PENDING_PAYMENT_EXISTS" || error.code === "P2034");
+    "code" in error && error.code === "PENDING_PAYMENT_EXISTS";
 }
 
 function isTransactionReferenceConflict(error: unknown): boolean {
