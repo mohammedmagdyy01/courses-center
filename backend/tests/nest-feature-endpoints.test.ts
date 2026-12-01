@@ -228,7 +228,7 @@ test("Enrollment and Notification endpoints keep authenticated user context and 
   assert.deepEqual(serviceCalls["notifications.markAllRead"][0], [testUserId]);
 });
 
-test("Progress video upload uses the video field and returns the Express-compatible success status", async () => {
+test("Progress video upload uses the video field and returns the expected success status", async () => {
   const response = await client.post("/api/progress/lessons/lesson-1/video")
     .set("Authorization", auth(UserRole.ADMIN))
     .attach("video", Buffer.from("synthetic video bytes"), {

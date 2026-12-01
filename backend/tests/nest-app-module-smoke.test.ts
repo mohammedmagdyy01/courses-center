@@ -11,10 +11,9 @@ process.env.RESEND_API_KEY = "test-resend-key";
 process.env.EMAIL_FROM = "module-smoke@example.test";
 process.env.FRONTEND_URL = "http://localhost:3000";
 
-const { NestFactory } = await import("@nestjs/core");
-const { AppModule } = await import("../src/nest/app.module.js");
+const { createNestApplication } = await import("../src/nest/app.factory.js");
 
-const app = await NestFactory.create(AppModule, { logger: false });
+const app = await createNestApplication();
 
 before(async () => {
   await app.listen(0, "127.0.0.1");

@@ -45,7 +45,7 @@ after(async () => {
   await app.close();
 });
 
-test("health and readiness endpoints return Express-compatible statuses and bodies", async () => {
+test("health and readiness endpoints return the expected statuses and bodies", async () => {
   const health = await client.get("/health");
   assert.equal(health.status, 200);
   assert.deepEqual(health.body, { status: "ok" });

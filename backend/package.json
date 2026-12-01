@@ -5,11 +5,9 @@
   "main": "dist/nest/main.js",
   "scripts": {
     "dev": "tsx watch src/nest/main.ts",
-    "dev:express": "tsx watch src/server.ts",
     "dev:nest": "tsx watch src/nest/main.ts",
     "build": "tsc",
     "start": "node dist/nest/main.js",
-    "start:express": "node dist/server.js",
     "start:nest": "node dist/nest/main.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

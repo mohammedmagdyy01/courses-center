@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import request from "supertest";
@@ -21,9 +21,19 @@ if (!testDatabaseUrl) {
   process.env.DIRECT_URL = process.env.TEST_DIRECT_URL ?? testDatabaseUrl;
   delete process.env.RESEND_API_KEY;
 
-  const { app } = await import("../src/app.js");
+  const { createNestApplication } = await import("../src/nest/app.factory.js");
+  const app = await createNestApplication();
   const { prisma } = await import("../src/lib/prisma.js");
   const { hashPassword } = await import("../src/modules/auth/password.js");
+
+  before(async () => {
+    await app.listen(0, "127.0.0.1");
+  });
+
+  after(async () => {
+    await app.close();
+    await prisma.$disconnect();
+  });
 
   test("runs login, enrollment, payment review, and lesson access flow", async () => {
     const suffix = randomUUID();
@@ -103,9 +113,10 @@ if (!testDatabaseUrl) {
     });
 
     try {
-      const userAgent = request.agent(app);
-      const adminAgent = request.agent(app);
-      const trainerAgent = request.agent(app);
+      const server = app.getHttpServer();
+      const userAgent = request.agent(server);
+      const adminAgent = request.agent(server);
+      const trainerAgent = request.agent(server);
 
       const userLogin = await userAgent.post("/api/auth/login").send({ email: userEmail, password });
       assert.equal(userLogin.status, 200);
@@ -116,7 +127,7 @@ if (!testDatabaseUrl) {
       const trainerLogin = await trainerAgent.post("/api/auth/login").send({ email: trainerEmail, password });
       assert.equal(trainerLogin.status, 200);
 
-      const readiness = await request(app).get("/ready");
+      const readiness = await request(server).get("/ready");
       assert.equal(readiness.status, 200);
 
       const enrollmentResponse = await userAgent.post("/api/enrollments").send({ courseId: course.id });
@@ -264,7 +275,4 @@ if (!testDatabaseUrl) {
     }
   });
 
-  test.after(async () => {
-    await prisma.$disconnect();
-  });
 }

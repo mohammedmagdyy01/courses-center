@@ -27,7 +27,6 @@ npm run dev
 ```
 
 The NestJS API runs on `http://localhost:4000` by default. Health check: `GET /health`; readiness check: `GET /ready`.
-While the legacy Express server is retained for the cutover checkpoint, it can be started separately with `npm run dev:express`.
 
 ## Validation
 
