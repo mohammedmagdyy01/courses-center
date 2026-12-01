@@ -14,8 +14,8 @@
     "db:seed-admin": "tsx scripts/seed-admin.ts",
     "db:seed-categories": "tsx scripts/seed-categories.ts",
     "lint": "eslint .",
-    "test": "node --import tsx --test tests/**/*.test.ts",
-    "test:integration": "node --import tsx --test tests/**/*.integration.test.ts"
+    "test": "node scripts/run-isolated-tests.mjs",
+    "test:integration:disposable-db": "node --import tsx --test tests/enrollment-payment.integration.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",

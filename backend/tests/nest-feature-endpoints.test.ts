@@ -110,7 +110,10 @@ function createServiceMock(serviceName: string) {
         case "payments.uploadProof": return { proofId: "proof-1", proofUrl: "https://example.test/proof" };
         case "payments.getById": return { id: args[0] };
         case "payments.create": return { id: "payment-1" };
-        case "payments.refundVerifiedPayment": return { refund: { id: "refund-1" } };
+        case "payments.refundVerifiedPayment": return {
+          refund: { id: "refund-1", amount: "100", refundReference: "REF-1" },
+          payment: { id: "payment-1", status: "REFUNDED" },
+        };
         case "payments.review": return { id: args[0], status: (args[2] as { status: string }).status };
           default: return undefined;
         }
@@ -282,4 +285,20 @@ test("Payments account and proof endpoints preserve explicit response status and
     });
   assert.equal(proof.status, 200);
   assert.deepEqual(proof.body, { proofId: "proof-1", proofUrl: "https://example.test/proof" });
+});
+
+test("Payment refund returns HTTP 200 and preserves the refund response contract", async () => {
+  const response = await client.post("/api/payments/payment-1/refund")
+    .set("Authorization", auth(UserRole.ADMIN))
+    .send({
+      refundReference: "REF-1",
+      reason: "Approved refund request.",
+      refundSent: true,
+    });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, {
+    refund: { id: "refund-1", amount: "100", refundReference: "REF-1" },
+    payment: { id: "payment-1", status: "REFUNDED" },
+  });
 });

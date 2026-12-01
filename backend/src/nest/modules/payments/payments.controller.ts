@@ -223,6 +223,7 @@ export class PaymentsController {
 
   @Post(":id/refund")
   @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
   async refund(
     @Param("id") id: string,
     @CurrentUser() actor: AuthenticatedUser,
