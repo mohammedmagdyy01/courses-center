@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -8,6 +10,8 @@ const envModuleUrl = new URL("../src/config/env.ts", import.meta.url).href;
 const tsxLoaderUrl = new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url).href;
 const migrationPreflightUrl = new URL("../scripts/migration-preflight.mjs", import.meta.url);
 const secretMarker = "synthetic-secret-marker";
+const migrationDatabaseUrl = "postgresql://test:test@127.0.0.1:5432/migration_test";
+const migrationDirectUrl = "postgresql://test:test@127.0.0.1:5432/migration_direct_test";
 
 function isolatedEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {};
@@ -109,39 +113,78 @@ test("environment validation fails safely and applies only local development def
   assert.equal(results.secretLeak.message?.includes(secretMarker), false, "validation diagnostics must not echo the supplied secret");
 });
 
-test("migration preflight requires valid database URLs without exposing their values", () => {
+function inTemporaryDirectory(run: (directory: string) => void): void {
+  const directory = mkdtempSync(join(tmpdir(), "migration-preflight-"));
+  try {
+    run(directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function runMigrationPreflight(cwd: string, environment: NodeJS.ProcessEnv = {}) {
   const preflightPath = fileURLToPath(migrationPreflightUrl);
-  const invalidDatabaseUrl = "synthetic-invalid-database-url";
-  const missingDirectUrl = spawnSync(process.execPath, [preflightPath], {
-    cwd: tmpdir(),
+  return spawnSync(process.execPath, [preflightPath], {
+    cwd,
     encoding: "utf8",
-    env: isolatedEnvironment({ DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/migration_test" }),
+    env: isolatedEnvironment(environment),
   });
-  const missingOutput = `${missingDirectUrl.stdout}${missingDirectUrl.stderr}`;
+}
 
-  assert.equal(missingDirectUrl.status, 1);
-  assert.equal(missingOutput.includes("DIRECT_URL"), true);
-
-  const invalidUrl = spawnSync(process.execPath, [preflightPath], {
-    cwd: tmpdir(),
-    encoding: "utf8",
-    env: isolatedEnvironment({
-      DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/migration_test",
-      DIRECT_URL: invalidDatabaseUrl,
-    }),
+test("migration preflight accepts both URLs from the process environment", () => {
+  inTemporaryDirectory((directory) => {
+    const result = runMigrationPreflight(directory, {
+      DATABASE_URL: migrationDatabaseUrl,
+      DIRECT_URL: migrationDirectUrl,
+    });
+    assert.equal(result.status, 0, result.stderr);
   });
-  const invalidOutput = `${invalidUrl.stdout}${invalidUrl.stderr}`;
-  assert.equal(invalidUrl.status, 1);
-  assert.equal(invalidOutput.includes("DIRECT_URL"), true);
-  assert.equal(invalidOutput.includes(invalidDatabaseUrl), false, "migration preflight must not print URL values");
+});
 
-  const validUrls = spawnSync(process.execPath, [preflightPath], {
-    cwd: tmpdir(),
-    encoding: "utf8",
-    env: isolatedEnvironment({
-      DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/migration_test",
-      DIRECT_URL: "postgresql://test:test@127.0.0.1:5432/migration_test",
-    }),
+test("migration preflight loads both URLs from the working directory .env", () => {
+  inTemporaryDirectory((directory) => {
+    writeFileSync(join(directory, ".env"), `DATABASE_URL=${migrationDatabaseUrl}\nDIRECT_URL=${migrationDirectUrl}\n`);
+    const result = runMigrationPreflight(directory);
+    assert.equal(result.status, 0, result.stderr);
   });
-  assert.equal(validUrls.status, 0);
+});
+
+test("migration preflight reports missing variables without exposing URL values", () => {
+  inTemporaryDirectory((directory) => {
+    const missingDirectUrl = runMigrationPreflight(directory, {
+      DATABASE_URL: migrationDatabaseUrl,
+    });
+    const missingOutput = `${missingDirectUrl.stdout}${missingDirectUrl.stderr}`;
+
+    assert.equal(missingDirectUrl.status, 1);
+    assert.equal(missingOutput.includes("DIRECT_URL"), true);
+    assert.equal(missingOutput.includes(migrationDatabaseUrl), false);
+  });
+});
+
+test("process environment values override the working directory .env", () => {
+  inTemporaryDirectory((directory) => {
+    const marker = "synthetic-invalid-url-marker";
+    writeFileSync(join(directory, ".env"), `DATABASE_URL=${marker}\nDIRECT_URL=${marker}\n`);
+    const result = runMigrationPreflight(directory, {
+      DATABASE_URL: migrationDatabaseUrl,
+      DIRECT_URL: migrationDirectUrl,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(`${result.stdout}${result.stderr}`.includes(marker), false);
+  });
+});
+
+test("migration preflight errors do not print invalid URL contents", () => {
+  inTemporaryDirectory((directory) => {
+    const marker = "synthetic-invalid-url-marker";
+    const result = runMigrationPreflight(directory, {
+      DATABASE_URL: marker,
+      DIRECT_URL: migrationDirectUrl,
+    });
+    const output = `${result.stdout}${result.stderr}`;
+    assert.equal(result.status, 1);
+    assert.equal(output.includes("DATABASE_URL"), true);
+    assert.equal(output.includes(marker), false);
+  });
 });

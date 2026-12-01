@@ -1,3 +1,12 @@
+import dotenv from "dotenv";
+import { resolve } from "node:path";
+
+dotenv.config({
+  path: resolve(process.cwd(), ".env"),
+  override: false,
+  quiet: true,
+});
+
 const requiredPostgresUrls = ["DATABASE_URL", "DIRECT_URL"];
 const invalidVariables = requiredPostgresUrls.filter((name) => !isPostgresUrl(process.env[name]));
 
