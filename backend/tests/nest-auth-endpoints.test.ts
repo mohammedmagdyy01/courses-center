@@ -263,7 +263,7 @@ beforeEach(() => {
   passwordResetRateLimit.resetKey(loopbackIp);
 });
 
-function postAuth(path: string, body: unknown) {
+function postAuth(path: string, body: object) {
   return client.post(`/api/auth/${path}`).send(body);
 }
 
@@ -277,12 +277,11 @@ function getCookieHeader(response: { headers: Record<string, string | string[] |
   return Array.isArray(setCookie) ? setCookie[0] : setCookie;
 }
 
-test("POST /register normalizes fields, strips unknown properties, and creates a pending account", async () => {
+test("POST /register normalizes fields and creates a pending account", async () => {
   const response = await postAuth("register", {
     name: "  New User  ",
     email: " New.User@Example.Test ",
     password: "StrongPass1!",
-    ignored: "accepted then discarded",
   });
 
   assert.equal(response.status, 201);
@@ -292,7 +291,6 @@ test("POST /register normalizes fields, strips unknown properties, and creates a
   assert.equal(currentUser?.emailVerified, false);
   assert.equal(currentUser?.mustChangePassword, false);
   assert.notEqual(currentUser?.passwordHash, "StrongPass1!");
-  assert.equal("ignored" in currentUser!, false);
   assert.equal(verificationRecord?.attempts, 0);
   assert.equal(emailMessages.length, 1);
   assert.match(emailMessages[0].text, /verification code is \d{6}/);
@@ -312,7 +310,7 @@ test("POST /register returns 409 when the email is already registered", async ()
   assert.deepEqual(response.body, { message: "Email is already registered" });
 });
 
-test("registration DTO validation returns a Nest JSON 400 without rejecting extra fields", async () => {
+test("registration DTO validation returns a Nest JSON 400 for invalid values", async () => {
   const invalid = await postAuth("register", {
     name: "A",
     email: "invalid",
@@ -322,6 +320,20 @@ test("registration DTO validation returns a Nest JSON 400 without rejecting extr
   assert.equal(invalid.status, 400);
   assert.equal(invalid.body.message, "Validation failed");
   assert.ok(Array.isArray(invalid.body.issues));
+  assert.equal(currentUser, null);
+});
+
+test("registration rejects unknown properties with the standard validation response", async () => {
+  const invalid = await postAuth("register", {
+    name: "New User",
+    email: "new@example.test",
+    password: "StrongPass1!",
+    ignored: "not accepted",
+  });
+
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.body.message, "Validation failed");
+  assert.ok(invalid.body.issues.some((issue: { path: string[] }) => issue.path.includes("ignored")));
   assert.equal(currentUser, null);
 });
 
@@ -695,9 +707,11 @@ test("production login cookies retain the Secure attribute", async () => {
   env.NODE_ENV = "production";
 
   try {
-    const { AuthController } = await import(
-      "../src/modules/auth/auth.controller.js?production-cookie-characterization"
-    );
+    const authControllerModuleUrl = new URL(
+      "../src/modules/auth/auth.controller.js?production-cookie-characterization",
+      import.meta.url,
+    ).href;
+    const { AuthController } = await import(authControllerModuleUrl);
     const service = {
       login: async () => ({ accessToken: "test-only-token", user: makeUser() }),
     } as unknown as AuthService;

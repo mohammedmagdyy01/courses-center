@@ -4,9 +4,9 @@ import { JwtAuthGuard } from "../../common/auth/jwt-auth.guard.js";
 import { PasswordChangeGuard } from "../../common/auth/password-change.guard.js";
 import { Roles } from "../../common/auth/roles.decorator.js";
 import { RolesGuard } from "../../common/auth/roles.guard.js";
-import { createCategorySchema, updateCategorySchema } from "./categories.schemas.js";
 import { CategoriesService } from "./categories.service.js";
-import { ZodValidationPipe } from "../../common/validation/zod-validation.pipe.js";
+import { CreateCategoryDto } from "./dto/create-category.dto.js";
+import { UpdateCategoryDto } from "./dto/update-category.dto.js";
 
 @Controller("api/categories")
 @UseGuards(JwtAuthGuard, PasswordChangeGuard, RolesGuard)
@@ -25,7 +25,7 @@ export class CategoriesController {
 
   @Post()
   @Roles(UserRole.ADMIN)
-  async create(@Body(new ZodValidationPipe(createCategorySchema)) input: Parameters<CategoriesService["create"]>[0]) {
+  async create(@Body() input: CreateCategoryDto) {
     return { category: await this.categoriesService.create(input) };
   }
 
@@ -33,7 +33,7 @@ export class CategoriesController {
   @Roles(UserRole.ADMIN)
   async update(
     @Param("id") id: string,
-    @Body(new ZodValidationPipe(updateCategorySchema)) input: Parameters<CategoriesService["update"]>[1],
+    @Body() input: UpdateCategoryDto,
   ) {
     return { category: await this.categoriesService.update(id, input) };
   }

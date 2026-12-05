@@ -1,4 +1,5 @@
 import { IsString, Matches, MaxLength, MinLength, Validate, ValidationArguments, ValidatorConstraint, ValidatorConstraintInterface } from "class-validator";
+import { STRONG_PASSWORD_PATTERN } from "../password.js";
 
 @ValidatorConstraint({ name: "differentFromCurrentPassword", async: false })
 class DifferentFromCurrentPasswordConstraint implements ValidatorConstraintInterface {
@@ -20,7 +21,7 @@ export class ChangePasswordDto {
   @IsString()
   @MinLength(8, { message: "Too small: expected string to have >=8 characters" })
   @MaxLength(72, { message: "Too big: expected string to have <=72 characters" })
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d\s]).+$/, {
+  @Matches(STRONG_PASSWORD_PATTERN, {
     message: "Password must contain lowercase, uppercase, number, and special character",
   })
   @Validate(DifferentFromCurrentPasswordConstraint)

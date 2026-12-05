@@ -1,14 +1,15 @@
 import { Body, Controller, Get, Inject, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { TrainerApplicationStatus, UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
-import { createTrainerApplicationSchema, reviewTrainerApplicationSchema } from "./trainer-applications.schemas.js";
 import { TrainerApplicationsService } from "./trainer-applications.service.js";
 import { CurrentUser } from "../../common/auth/current-user.decorator.js";
 import { JwtAuthGuard, type AuthenticatedUser } from "../../common/auth/jwt-auth.guard.js";
 import { PasswordChangeGuard } from "../../common/auth/password-change.guard.js";
 import { Roles } from "../../common/auth/roles.decorator.js";
 import { RolesGuard } from "../../common/auth/roles.guard.js";
-import { ZodValidationPipe } from "../../common/validation/zod-validation.pipe.js";
+import { CreateTrainerApplicationDto } from "./dto/create-trainer-application.dto.js";
+import { ReviewTrainerApplicationDto } from "./dto/review-trainer-application.dto.js";
+import { TrainerApplicationQueryDto } from "./dto/trainer-application-query.dto.js";
 
 @Controller("api/trainer-applications")
 @UseGuards(JwtAuthGuard, PasswordChangeGuard, RolesGuard)
@@ -25,14 +26,15 @@ export class TrainerApplicationsController {
   @Roles(UserRole.USER)
   async submit(
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(createTrainerApplicationSchema)) input: Parameters<TrainerApplicationsService["submit"]>[1],
+    @Body() input: CreateTrainerApplicationDto,
   ) {
     return { application: await this.service.submit(actor.sub, input) };
   }
 
   @Get()
   @Roles(UserRole.ADMIN)
-  async list(@Query("status") status?: string) {
+  async list(@Query() query: TrainerApplicationQueryDto) {
+    const { status } = query;
     if (status !== undefined && !Object.values(TrainerApplicationStatus).includes(status as TrainerApplicationStatus)) {
       throw new AppError(400, "Invalid application status");
     }
@@ -46,7 +48,7 @@ export class TrainerApplicationsController {
   async review(
     @Param("id") id: string,
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(reviewTrainerApplicationSchema)) input: Parameters<TrainerApplicationsService["review"]>[2],
+    @Body() input: ReviewTrainerApplicationDto,
   ) {
     return { application: await this.service.review(id, actor.sub, input) };
   }

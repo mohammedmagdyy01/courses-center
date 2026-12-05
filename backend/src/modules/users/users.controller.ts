@@ -4,10 +4,10 @@ import { JwtAuthGuard } from "../../common/auth/jwt-auth.guard.js";
 import { PasswordChangeGuard } from "../../common/auth/password-change.guard.js";
 import { Roles } from "../../common/auth/roles.decorator.js";
 import { RolesGuard } from "../../common/auth/roles.guard.js";
-import { paginationQuerySchema } from "../../utils/pagination.js";
-import { createTrainerSchema, updateTrainerSchema } from "./users.schemas.js";
 import { UsersService } from "./users.service.js";
-import { ZodValidationPipe } from "../../common/validation/zod-validation.pipe.js";
+import { PaginationQueryDto } from "../../common/dto/pagination-query.dto.js";
+import { CreateTrainerDto } from "./dto/create-trainer.dto.js";
+import { UpdateUserDto } from "./dto/update-user.dto.js";
 
 @Controller("api/admin")
 @UseGuards(JwtAuthGuard, PasswordChangeGuard, RolesGuard)
@@ -16,7 +16,7 @@ export class UsersController {
   constructor(@Inject(UsersService) private readonly usersService: UsersService) {}
 
   @Get()
-  async listUsers(@Query(new ZodValidationPipe(paginationQuerySchema)) query: { page: number; pageSize: number; search: string }) {
+  async listUsers(@Query() query: PaginationQueryDto) {
     const result = await this.usersService.listUsers(query.page, query.pageSize, query.search);
     return {
       users: result.users,
@@ -35,7 +35,7 @@ export class UsersController {
   }
 
   @Post("trainers")
-  async createTrainer(@Body(new ZodValidationPipe(createTrainerSchema)) input: Parameters<UsersService["createTrainer"]>[0]) {
+  async createTrainer(@Body() input: CreateTrainerDto) {
     return { trainer: await this.usersService.createTrainer(input) };
   }
 
@@ -47,7 +47,7 @@ export class UsersController {
   @Patch("trainers/:id")
   async updateTrainer(
     @Param("id") id: string,
-    @Body(new ZodValidationPipe(updateTrainerSchema)) input: Parameters<UsersService["updateTrainer"]>[1],
+    @Body() input: UpdateUserDto,
   ) {
     return { trainer: await this.usersService.updateTrainer(id, input) };
   }
@@ -55,7 +55,7 @@ export class UsersController {
   @Patch(":id")
   async updateUser(
     @Param("id") id: string,
-    @Body(new ZodValidationPipe(updateTrainerSchema)) input: Parameters<UsersService["updateUser"]>[1],
+    @Body() input: UpdateUserDto,
   ) {
     return { user: await this.usersService.updateUser(id, input) };
   }

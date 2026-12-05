@@ -1,10 +1,8 @@
 import { Prisma, TrainerApplicationStatus, UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
-import {
-  CreateTrainerApplicationInput,
-  ReviewTrainerApplicationInput,
-} from "./trainer-applications.schemas.js";
 import { TrainerApplicationsRepository } from "./trainer-applications.repository.js";
+import type { CreateTrainerApplicationDto } from "./dto/create-trainer-application.dto.js";
+import type { ReviewTrainerApplicationDto } from "./dto/review-trainer-application.dto.js";
 
 export class TrainerApplicationsService {
   constructor(private readonly repository: TrainerApplicationsRepository) {}
@@ -13,7 +11,7 @@ export class TrainerApplicationsService {
     return this.repository.findLatestForUser(userId);
   }
 
-  async submit(userId: string, input: CreateTrainerApplicationInput) {
+  async submit(userId: string, input: CreateTrainerApplicationDto) {
     const user = await this.repository.findApplicant(userId);
     if (!user || !user.isActive) throw new AppError(403, "An active account is required");
     if (!user.emailVerified) throw new AppError(403, "Verify your email before applying");
@@ -38,7 +36,7 @@ export class TrainerApplicationsService {
     return this.repository.list(status);
   }
 
-  async review(id: string, reviewerId: string, input: ReviewTrainerApplicationInput) {
+  async review(id: string, reviewerId: string, input: ReviewTrainerApplicationDto) {
     const application = await this.repository.findById(id);
     if (!application) throw new AppError(404, "Trainer application not found");
     if (application.status !== TrainerApplicationStatus.PENDING) {

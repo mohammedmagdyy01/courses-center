@@ -5,10 +5,8 @@ import { env } from "../../config/env.js";
 import { hashPassword } from "../auth/password.js";
 import { sendAdminInvitationEmail } from "../auth/email.js";
 import { toPublicUser } from "../users/user.mapper.js";
-import {
-  AcceptAdminInvitationInput,
-  CreateAdminInvitationInput,
-} from "./admin-invitations.schemas.js";
+import type { AcceptAdminInvitationDto } from "./dto/accept-admin-invitation.dto.js";
+import type { CreateAdminInvitationDto } from "./dto/create-admin-invitation.dto.js";
 import { AdminInvitationsRepository } from "./admin-invitations.repository.js";
 
 const invitationLifetimeMs = 24 * 60 * 60 * 1000;
@@ -16,7 +14,7 @@ const invitationLifetimeMs = 24 * 60 * 60 * 1000;
 export class AdminInvitationsService {
   constructor(private readonly repository: AdminInvitationsRepository) {}
 
-  async invite(input: CreateAdminInvitationInput, invitedById: string) {
+  async invite(input: CreateAdminInvitationDto, invitedById: string) {
     const existingUser = await this.repository.findUserByEmail(input.email);
     if (existingUser?.role === UserRole.ADMIN) {
       throw new AppError(409, "This email already belongs to an admin");
@@ -60,7 +58,7 @@ export class AdminInvitationsService {
     }
   }
 
-  async accept(input: AcceptAdminInvitationInput) {
+  async accept(input: AcceptAdminInvitationDto) {
     const user = await this.repository.acceptInvitation(
       hashToken(input.token),
       input.name,

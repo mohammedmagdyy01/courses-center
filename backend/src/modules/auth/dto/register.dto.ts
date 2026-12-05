@@ -1,6 +1,8 @@
 import { Transform } from "class-transformer";
 import { IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { IsAuthEmail } from "./email-address.decorator.js";
+import { TransformEmailAddress } from "../../../common/validation/email-address.decorator.js";
+import { STRONG_PASSWORD_PATTERN } from "../password.js";
 
 export class RegisterDto {
   @IsString()
@@ -10,13 +12,13 @@ export class RegisterDto {
   name!: string;
 
   @IsAuthEmail()
-  @Transform(({ value }) => typeof value === "string" ? value.trim().toLowerCase() : value)
+  @TransformEmailAddress()
   email!: string;
 
   @IsString()
   @MinLength(8, { message: "Too small: expected string to have >=8 characters" })
   @MaxLength(72, { message: "Too big: expected string to have <=72 characters" })
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d\s]).+$/, {
+  @Matches(STRONG_PASSWORD_PATTERN, {
     message: "Password must contain lowercase, uppercase, number, and special character",
   })
   password!: string;

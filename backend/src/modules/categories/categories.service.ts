@@ -1,6 +1,7 @@
 import { AppError } from "../../utils/app-error.js";
 import { CategoriesRepository } from "./categories.repository.js";
-import { CreateCategoryInput, UpdateCategoryInput } from "./categories.schemas.js";
+import type { CreateCategoryDto } from "./dto/create-category.dto.js";
+import type { UpdateCategoryDto } from "./dto/update-category.dto.js";
 
 export class CategoriesService {
   constructor(private readonly repository: CategoriesRepository) {}
@@ -19,7 +20,7 @@ export class CategoriesService {
     return category;
   }
 
-  async create(input: CreateCategoryInput) {
+  async create(input: CreateCategoryDto) {
     if (await this.repository.findByName(input.name)) {
       throw new AppError(409, "Category name is already registered");
     }
@@ -27,7 +28,7 @@ export class CategoriesService {
     return this.repository.create(input.name);
   }
 
-  async update(id: string, input: UpdateCategoryInput) {
+  async update(id: string, input: UpdateCategoryDto) {
     await this.getById(id);
 
     if (!input.name) {

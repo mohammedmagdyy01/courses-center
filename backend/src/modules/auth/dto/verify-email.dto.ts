@@ -1,10 +1,10 @@
-import { Transform } from "class-transformer";
 import { IsString, Matches } from "class-validator";
 import { IsAuthEmail } from "./email-address.decorator.js";
+import { TransformEmailAddress } from "../../../common/validation/email-address.decorator.js";
 
 export class VerifyEmailDto {
   @IsAuthEmail()
-  @Transform(({ value }) => typeof value === "string" ? value.trim().toLowerCase() : value)
+  @TransformEmailAddress()
   email!: string;
 
   @IsString()

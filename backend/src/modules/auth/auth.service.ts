@@ -1,7 +1,12 @@
 import { User } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { AuthRepository } from "./auth.repository.js";
-import { ChangePasswordInput, ForgotPasswordInput, LoginInput, RegisterInput, ResetPasswordInput, VerifyEmailInput } from "./auth.schemas.js";
+import type { ChangePasswordDto } from "./dto/change-password.dto.js";
+import type { ForgotPasswordDto } from "./dto/forgot-password.dto.js";
+import type { LoginDto } from "./dto/login.dto.js";
+import type { RegisterDto } from "./dto/register.dto.js";
+import type { ResetPasswordDto } from "./dto/reset-password.dto.js";
+import type { VerifyEmailDto } from "./dto/verify-email.dto.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { createAccessToken } from "./token.js";
 import { PublicUser, toPublicUser } from "../users/user.mapper.js";
@@ -12,7 +17,7 @@ import { sendEmailVerificationCode, sendPasswordResetEmail } from "./email.js";
 export class AuthService {
   constructor(private readonly repository: AuthRepository) {}
 
-  async register(input: RegisterInput) {
+  async register(input: RegisterDto) {
     const existingUser = await this.repository.findByEmail(input.email);
     if (existingUser) {
       throw new AppError(409, "Email is already registered");
@@ -36,7 +41,7 @@ export class AuthService {
     return { email: user.email };
   }
 
-  async login(input: LoginInput) {
+  async login(input: LoginDto) {
     const user = await this.repository.findByEmail(input.email);
     const passwordIsValid = user ? await verifyPassword(input.password, user.passwordHash) : false;
 
@@ -50,7 +55,7 @@ export class AuthService {
     return this.buildAuthResponse(user);
   }
 
-  async verifyEmail(input: VerifyEmailInput) {
+  async verifyEmail(input: VerifyEmailDto) {
     const user = await this.repository.findByEmail(input.email);
     const verification = user ? await this.repository.findEmailVerificationCode(user.id) : null;
     if (!user || user.emailVerified || !verification || verification.expiresAt <= new Date() || verification.attempts >= 5) {
@@ -77,7 +82,7 @@ export class AuthService {
     return toPublicUser(user);
   }
 
-  async changePassword(userId: string, input: ChangePasswordInput): Promise<PublicUser> {
+  async changePassword(userId: string, input: ChangePasswordDto): Promise<PublicUser> {
     const user = await this.repository.findById(userId);
     const passwordIsValid = user ? await verifyPassword(input.currentPassword, user.passwordHash) : false;
 
@@ -92,7 +97,7 @@ export class AuthService {
     return toPublicUser(updatedUser);
   }
 
-  async requestPasswordReset(input: ForgotPasswordInput) {
+  async requestPasswordReset(input: ForgotPasswordDto) {
     const user = await this.repository.findByEmail(input.email);
     if (user?.isActive) {
       const token = randomBytes(32).toString("hex");
@@ -107,7 +112,7 @@ export class AuthService {
     }
   }
 
-  async resetPassword(input: ResetPasswordInput): Promise<PublicUser> {
+  async resetPassword(input: ResetPasswordDto): Promise<PublicUser> {
     const resetToken = await this.repository.findPasswordResetToken(hashResetToken(input.token));
     if (!resetToken || resetToken.usedAt || resetToken.expiresAt <= new Date() || !resetToken.user.isActive) {
       throw new AppError(400, "This password reset link is invalid or expired");

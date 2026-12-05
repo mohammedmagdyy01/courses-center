@@ -12,18 +12,9 @@ import {
 import type { Response } from "express";
 import { env } from "../../config/env.js";
 import { ACCESS_TOKEN_COOKIE } from "./token.js";
-import type {
-  ChangePasswordInput,
-  ForgotPasswordInput,
-  LoginInput,
-  RegisterInput,
-  ResetPasswordInput,
-  VerifyEmailInput,
-} from "./auth.schemas.js";
 import { AuthService } from "./auth.service.js";
 import { CurrentUser } from "../../common/auth/current-user.decorator.js";
 import { JwtAuthGuard, type AuthenticatedUser } from "../../common/auth/jwt-auth.guard.js";
-import { createAuthDtoValidationPipe } from "../../common/validation/validation.pipe.js";
 import { ChangePasswordDto } from "./dto/change-password.dto.js";
 import { ForgotPasswordDto } from "./dto/forgot-password.dto.js";
 import { LoginDto } from "./dto/login.dto.js";
@@ -44,14 +35,14 @@ export class AuthController {
 
   @Post("register")
   @HttpCode(HttpStatus.CREATED)
-  register(@Body(createAuthDtoValidationPipe(RegisterDto)) input: RegisterInput) {
+  register(@Body() input: RegisterDto) {
     return this.authService.register(input);
   }
 
   @Post("login")
   @HttpCode(HttpStatus.OK)
   async login(
-    @Body(createAuthDtoValidationPipe(LoginDto)) input: LoginInput,
+    @Body() input: LoginDto,
     @Res({ passthrough: true }) response: Response,
   ) {
     const result = await this.authService.login(input);
@@ -62,7 +53,7 @@ export class AuthController {
   @Post("verify-email")
   @HttpCode(HttpStatus.OK)
   async verifyEmail(
-    @Body(createAuthDtoValidationPipe(VerifyEmailDto)) input: VerifyEmailInput,
+    @Body() input: VerifyEmailDto,
     @Res({ passthrough: true }) response: Response,
   ) {
     const result = await this.authService.verifyEmail(input);
@@ -72,14 +63,14 @@ export class AuthController {
 
   @Post("forgot-password")
   @HttpCode(HttpStatus.OK)
-  async forgotPassword(@Body(createAuthDtoValidationPipe(ForgotPasswordDto)) input: ForgotPasswordInput) {
+  async forgotPassword(@Body() input: ForgotPasswordDto) {
     await this.authService.requestPasswordReset(input);
     return { message: "If the email exists, a password reset link has been sent" };
   }
 
   @Post("reset-password")
   @HttpCode(HttpStatus.OK)
-  async resetPassword(@Body(createAuthDtoValidationPipe(ResetPasswordDto)) input: ResetPasswordInput) {
+  async resetPassword(@Body() input: ResetPasswordDto) {
     const user = await this.authService.resetPassword(input);
     return { user };
   }
@@ -96,7 +87,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async changePassword(
     @CurrentUser() currentUser: AuthenticatedUser,
-    @Body(createAuthDtoValidationPipe(ChangePasswordDto)) input: ChangePasswordInput,
+    @Body() input: ChangePasswordDto,
   ) {
     const user = await this.authService.changePassword(currentUser.sub, input);
     return { user };

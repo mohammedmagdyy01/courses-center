@@ -2,7 +2,8 @@ import { AppError } from "../../utils/app-error.js";
 import { hashPassword } from "../auth/password.js";
 import { toPublicUser } from "./user.mapper.js";
 import { UsersRepository } from "./users.repository.js";
-import { CreateTrainerInput, UpdateTrainerInput } from "./users.schemas.js";
+import type { CreateTrainerDto } from "./dto/create-trainer.dto.js";
+import type { UpdateUserDto } from "./dto/update-user.dto.js";
 
 export class UsersService {
   constructor(private readonly repository: UsersRepository) {}
@@ -25,7 +26,7 @@ export class UsersService {
     return trainers.map(toPublicUser);
   }
 
-  async createTrainer(input: CreateTrainerInput) {
+  async createTrainer(input: CreateTrainerDto) {
     const existingUser = await this.repository.findByEmail(input.email);
     if (existingUser) {
       throw new AppError(409, "Email is already registered");
@@ -40,7 +41,7 @@ export class UsersService {
     return toPublicUser(trainer);
   }
 
-  async updateUser(id: string, input: UpdateTrainerInput) {
+  async updateUser(id: string, input: UpdateUserDto) {
     try {
       const user = await this.repository.updateUser(id, input);
       return toPublicUser(user);
@@ -52,7 +53,7 @@ export class UsersService {
     }
   }
 
-  async updateTrainer(id: string, input: UpdateTrainerInput) {
+  async updateTrainer(id: string, input: UpdateUserDto) {
     try {
       const trainer = await this.repository.updateTrainer(id, input);
       return toPublicUser(trainer);

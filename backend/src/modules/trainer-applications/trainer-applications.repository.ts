@@ -1,6 +1,6 @@
 import { PrismaClient, TrainerApplicationStatus, UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
-import { CreateTrainerApplicationInput } from "./trainer-applications.schemas.js";
+import type { CreateTrainerApplicationDto } from "./dto/create-trainer-application.dto.js";
 
 const applicationInclude = {
   user: { select: { id: true, name: true, email: true, role: true, emailVerified: true, isActive: true } },
@@ -25,7 +25,7 @@ export class TrainerApplicationsRepository {
     });
   }
 
-  create(userId: string, input: CreateTrainerApplicationInput) {
+  create(userId: string, input: CreateTrainerApplicationDto) {
     return this.database.trainerApplication.create({
       data: { userId, motivation: input.motivation, experience: input.experience },
       include: applicationInclude,
