@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { NestFactory } from "@nestjs/core";
 import { env } from "../config/env.js";
 import { AppModule } from "./app.module.js";
-import { createGlobalValidationPipe } from "./common/validation/validation.pipe.js";
+import { createGlobalValidationPipe } from "../common/validation/validation.pipe.js";
 
 export async function createNestApplication() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });

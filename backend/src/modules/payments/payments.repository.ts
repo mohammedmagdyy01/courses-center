@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
-import { retrySerializableTransaction } from "../../utils/prisma-transaction-retry.js";
+import { retrySerializableTransaction } from "../../infrastructure/prisma/prisma-transaction-retry.js";
 
 const paymentInclude = {
   paymentAccount: true,

@@ -3,11 +3,11 @@ import { Prisma, UserRole } from "@prisma/client";
 import type { PrismaClient } from "@prisma/client";
 import { test } from "node:test";
 import { AppError } from "../src/utils/app-error.js";
-import { retrySerializableTransaction } from "../src/utils/prisma-transaction-retry.js";
+import { retrySerializableTransaction } from "../src/infrastructure/prisma/prisma-transaction-retry.js";
 import { PaymentsRepository } from "../src/modules/payments/payments.repository.js";
 import { PaymentsService } from "../src/modules/payments/payments.service.js";
 import { NotificationsService } from "../src/modules/notifications/notifications.service.js";
-import { VideoStorageService } from "../src/modules/progress/video-storage.service.js";
+import { VideoStorageService } from "../src/infrastructure/storage/video-storage.service.js";
 
 function prismaError(code: string) {
   return new Prisma.PrismaClientKnownRequestError("Synthetic Prisma transaction error", {

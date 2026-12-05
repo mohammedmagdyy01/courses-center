@@ -1,7 +1,7 @@
 import { UserRole } from "@prisma/client";
 import { z } from "zod";
 import { env } from "../src/config/env.js";
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/prisma/prisma.client.js";
 import { hashPassword, strongPasswordSchema } from "../src/modules/auth/password.js";
 
 const adminSchema = z.object({

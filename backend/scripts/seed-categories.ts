@@ -1,4 +1,4 @@
-import { prisma } from "../src/lib/prisma.js";
+import { prisma } from "../src/infrastructure/prisma/prisma.client.js";
 
 const defaultCategories = [
   "Web Development",

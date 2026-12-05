@@ -4,7 +4,7 @@ import { after, before, beforeEach, test } from "node:test";
 import cookieParser from "cookie-parser";
 import jwt from "jsonwebtoken";
 import { UserRole } from "@prisma/client";
-import type { AuthenticatedUser } from "../src/nest/common/auth/jwt-auth.guard.js";
+import type { AuthenticatedUser } from "../src/common/auth/jwt-auth.guard.js";
 
 const testJwtSecret = "nest-jwt-guard-characterization-test-secret";
 const testUserId = "guard-test-user";
@@ -19,10 +19,10 @@ process.env.FRONTEND_URL = "http://localhost:3000";
 const { Controller, Get, Module, UseGuards } = await import("@nestjs/common");
 const { APP_FILTER, NestFactory } = await import("@nestjs/core");
 const { createAccessToken } = await import("../src/modules/auth/token.js");
-const { CurrentUser } = await import("../src/nest/common/auth/current-user.decorator.js");
-const { JwtAuthGuard } = await import("../src/nest/common/auth/jwt-auth.guard.js");
-const { HttpExceptionFilter } = await import("../src/nest/http-exception.filter.js");
-const { PrismaService } = await import("../src/nest/prisma/prisma.service.js");
+const { CurrentUser } = await import("../src/common/auth/current-user.decorator.js");
+const { JwtAuthGuard } = await import("../src/common/auth/jwt-auth.guard.js");
+const { HttpExceptionFilter } = await import("../src/common/filters/http-exception.filter.js");
+const { PrismaService } = await import("../src/infrastructure/prisma/prisma.service.js");
 
 type MockDatabaseUser = {
   role: UserRole;

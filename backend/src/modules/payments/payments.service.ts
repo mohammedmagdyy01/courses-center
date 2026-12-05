@@ -14,7 +14,7 @@ import {
   RefundPaymentInput,
 } from "./payments.schemas.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
-import { VideoStorageService } from "../progress/video-storage.service.js";
+import { VideoStorageService } from "../../infrastructure/storage/video-storage.service.js";
 import { calculatePaymentSplit } from "./payment-split.js";
 import type { UploadedFile } from "../../utils/uploaded-file.js";
 

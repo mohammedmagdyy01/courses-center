@@ -27,7 +27,7 @@ The `/me` response uses the existing public-user mapping: it omits `passwordHash
 
 ## Rate limits
 
-The existing limiter instances are applied to Nest routes in [auth.module.ts](../src/nest/modules/auth/auth.module.ts):
+The existing limiter instances are applied to Nest routes in [auth.module.ts](../src/modules/auth/auth.module.ts):
 
 - Register and login share a limit of 20 requests per 15 minutes.
 - Verify-email, forgot-password, and reset-password share a limit of 5 requests per hour.
@@ -36,7 +36,7 @@ The configured limiter uses its default in-memory store; it is process-local. Se
 
 ## Errors
 
-Nest uses [HttpExceptionFilter](../src/nest/http-exception.filter.ts) to return JSON error responses. Application `AppError` status codes are preserved, validation errors return a structured 400 response, and unexpected errors are sanitized.
+Nest uses [HttpExceptionFilter](../src/common/filters/http-exception.filter.ts) to return JSON error responses. Application `AppError` status codes are preserved, validation errors return a structured 400 response, and unexpected errors are sanitized.
 
 If the Prisma user lookup in JwtAuthGuard fails, Nest returns HTTP 500 with `{ "message": "Internal server error" }`; database error details and stack traces are not returned. This is intentional: a database outage should not be reported as invalid credentials.
 

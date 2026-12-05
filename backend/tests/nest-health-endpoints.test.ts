@@ -9,7 +9,7 @@ const { Module } = await import("@nestjs/common");
 const { NestFactory } = await import("@nestjs/core");
 const { AppController } = await import("../src/nest/app.controller.js");
 const { AppService } = await import("../src/nest/app.service.js");
-const { PrismaService } = await import("../src/nest/prisma/prisma.service.js");
+const { PrismaService } = await import("../src/infrastructure/prisma/prisma.service.js");
 
 let databaseAvailable = true;
 let queryCount = 0;

@@ -26,10 +26,10 @@ const { Module } = await import("@nestjs/common");
 const { APP_FILTER, NestFactory } = await import("@nestjs/core");
 const { env } = await import("../src/config/env.js");
 const { ACCESS_TOKEN_COOKIE, createAccessToken } = await import("../src/modules/auth/token.js");
-const { AuthModule } = await import("../src/nest/modules/auth/auth.module.js");
-const { HttpExceptionFilter } = await import("../src/nest/http-exception.filter.js");
-const { PrismaService } = await import("../src/nest/prisma/prisma.service.js");
-const { authRateLimit, passwordResetRateLimit } = await import("../src/middleware/rate-limit.js");
+const { AuthModule } = await import("../src/modules/auth/auth.module.js");
+const { HttpExceptionFilter } = await import("../src/common/filters/http-exception.filter.js");
+const { PrismaService } = await import("../src/infrastructure/prisma/prisma.service.js");
+const { authRateLimit, passwordResetRateLimit } = await import("../src/common/middleware/rate-limit.js");
 
 type VerificationRecord = {
   id: string;
@@ -221,7 +221,7 @@ for (const [name, delegate] of Object.entries(fakeDelegates)) {
   Object.defineProperty(prisma, name, { configurable: true, value: delegate });
 }
 app.use(cookieParser());
-app.useGlobalPipes((await import("../src/nest/common/validation/validation.pipe.js")).createGlobalValidationPipe());
+app.useGlobalPipes((await import("../src/common/validation/validation.pipe.js")).createGlobalValidationPipe());
 
 let baseUrl = "";
 let client: ReturnType<typeof supertest>;
@@ -696,7 +696,7 @@ test("production login cookies retain the Secure attribute", async () => {
 
   try {
     const { AuthController } = await import(
-      "../src/nest/modules/auth/auth.controller.js?production-cookie-characterization"
+      "../src/modules/auth/auth.controller.js?production-cookie-characterization"
     );
     const service = {
       login: async () => ({ accessToken: "test-only-token", user: makeUser() }),

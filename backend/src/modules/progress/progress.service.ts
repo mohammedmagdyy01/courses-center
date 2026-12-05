@@ -2,7 +2,7 @@ import { UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { ProgressRepository, LessonWithCourse } from "./progress.repository.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
-import { VideoStorageService } from "./video-storage.service.js";
+import { VideoStorageService } from "../../infrastructure/storage/video-storage.service.js";
 import {
   CreateLessonInput,
   UpdateLessonInput,

@@ -9,7 +9,7 @@ process.env.NODE_ENV = "test";
 const { AppError } = await import("../src/utils/app-error.js");
 const { Controller, ForbiddenException, Get, Module, UnauthorizedException } = await import("@nestjs/common");
 const { APP_FILTER, NestFactory } = await import("@nestjs/core");
-const { HttpExceptionFilter } = await import("../src/nest/http-exception.filter.js");
+const { HttpExceptionFilter } = await import("../src/common/filters/http-exception.filter.js");
 
 class ErrorContractProbeController {
   validation(): void {

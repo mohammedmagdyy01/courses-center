@@ -17,12 +17,12 @@ process.env.FRONTEND_URL = "http://localhost:3000";
 const { Controller, Get, Module, SetMetadata, UseGuards } = await import("@nestjs/common");
 const { APP_FILTER, NestFactory } = await import("@nestjs/core");
 const { createAccessToken } = await import("../src/modules/auth/token.js");
-const { JwtAuthGuard } = await import("../src/nest/common/auth/jwt-auth.guard.js");
-const { PasswordChangeGuard } = await import("../src/nest/common/auth/password-change.guard.js");
-const { Roles, ROLES_METADATA_KEY } = await import("../src/nest/common/auth/roles.decorator.js");
-const { RolesGuard } = await import("../src/nest/common/auth/roles.guard.js");
-const { HttpExceptionFilter } = await import("../src/nest/http-exception.filter.js");
-const { PrismaService } = await import("../src/nest/prisma/prisma.service.js");
+const { JwtAuthGuard } = await import("../src/common/auth/jwt-auth.guard.js");
+const { PasswordChangeGuard } = await import("../src/common/auth/password-change.guard.js");
+const { Roles, ROLES_METADATA_KEY } = await import("../src/common/auth/roles.decorator.js");
+const { RolesGuard } = await import("../src/common/auth/roles.guard.js");
+const { HttpExceptionFilter } = await import("../src/common/filters/http-exception.filter.js");
+const { PrismaService } = await import("../src/infrastructure/prisma/prisma.service.js");
 
 type MockDatabaseUser = {
   role: UserRole;

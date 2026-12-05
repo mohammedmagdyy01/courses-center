@@ -24,7 +24,7 @@ if (!testDatabaseUrl) {
 
   const { createNestApplication } = await import("../src/nest/app.factory.js");
   const app = await createNestApplication();
-  const { prisma } = await import("../src/lib/prisma.js");
+  const { prisma } = await import("../src/infrastructure/prisma/prisma.client.js");
   const { hashPassword } = await import("../src/modules/auth/password.js");
 
   before(async () => {
