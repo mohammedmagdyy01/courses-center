@@ -38,6 +38,8 @@ The configured limiter uses its default in-memory store; it is process-local. Se
 
 Nest uses [HttpExceptionFilter](../src/common/filters/http-exception.filter.ts) to return JSON error responses. Application `AppError` status codes are preserved, validation errors return a structured 400 response, and unexpected errors are sanitized.
 
+HTTP request DTOs are validated by the centralized Nest `ValidationPipe` with `whitelist`, `forbidNonWhitelisted`, and `transform` enabled. Unknown request properties are intentionally rejected with HTTP 400; valid DTO fields are transformed only where the DTO declares an explicit transformation.
+
 If the Prisma user lookup in JwtAuthGuard fails, Nest returns HTTP 500 with `{ "message": "Internal server error" }`; database error details and stack traces are not returned. This is intentional: a database outage should not be reported as invalid credentials.
 
 ## Upload dependency resolution

@@ -1,5 +1,5 @@
-import { readdir } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { dirname, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -24,11 +24,35 @@ if (testFiles.length === 0) {
   throw new Error("No isolated test files were found");
 }
 
-const result = spawnSync(process.execPath, ["--import", "tsx", "--test", ...testFiles], {
-  cwd: projectRoot,
-  env: { ...process.env, NODE_ENV: "test" },
-  stdio: "inherit",
-});
+const outputDirectory = await mkdtemp(resolve(projectRoot, ".test-dist-"));
 
-if (result.error) throw result.error;
-process.exitCode = result.status ?? 1;
+try {
+  const build = spawnSync(process.execPath, [
+    resolve(projectRoot, "node_modules/typescript/lib/tsc.js"),
+    "-p",
+    "tsconfig.test.json",
+    "--outDir",
+    outputDirectory,
+  ], {
+    cwd: projectRoot,
+    env: { ...process.env, NODE_ENV: "test" },
+    stdio: "inherit",
+  });
+  if (build.error) throw build.error;
+  if (build.status !== 0) {
+    process.exitCode = build.status ?? 1;
+  } else {
+    const compiledTests = testFiles.map((path) =>
+      resolve(outputDirectory, relative(projectRoot, path).replace(/\.ts$/u, ".js")),
+    );
+    const result = spawnSync(process.execPath, ["--test", ...compiledTests], {
+      cwd: projectRoot,
+      env: { ...process.env, NODE_ENV: "test" },
+      stdio: "inherit",
+    });
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
+  }
+} finally {
+  await rm(outputDirectory, { recursive: true, force: true });
+}
