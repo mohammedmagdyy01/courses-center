@@ -277,7 +277,9 @@ export class PaymentsRepository {
     });
   }
 
-  create(data: {
+  async create(data: {
+    userId: string;
+    proofTokenId: string;
     enrollmentId: string;
     paymentAccountId?: string;
     platformPaymentAccountId: string;
@@ -293,40 +295,67 @@ export class PaymentsRepository {
     proofUrl?: string | null;
     proofPublicId?: string | null;
   }): Promise<PaymentWithRelations> {
-    return retrySerializableTransaction(() => this.database.$transaction(async (transaction) => {
-      const pendingPayment = await transaction.payment.findFirst({
-        where: { enrollmentId: data.enrollmentId, status: "PENDING" },
-        select: { id: true },
-      });
+    try {
+      return await retrySerializableTransaction(() => this.database.$transaction(async (transaction) => {
+        const enrollment = await transaction.enrollment.findUnique({
+          where: { id: data.enrollmentId },
+          select: { userId: true, status: true },
+        });
+        if (!enrollment || enrollment.userId !== data.userId) {
+          throw new AppError(404, "Enrollment not found");
+        }
+        if (enrollment.status !== "PENDING_PAYMENT") {
+          throw new AppError(409, "This enrollment is not waiting for payment");
+        }
 
-      if (pendingPayment) {
-        const error = new Error("This enrollment already has a pending payment");
-        Object.assign(error, { code: "PENDING_PAYMENT_EXISTS" });
-        throw error;
+        const pendingPayment = await transaction.payment.findFirst({
+          where: { enrollmentId: data.enrollmentId, status: "PENDING" },
+          select: { id: true },
+        });
+
+        if (pendingPayment) {
+          const error = new Error("This enrollment already has a pending payment");
+          Object.assign(error, { code: "PENDING_PAYMENT_EXISTS" });
+          throw error;
+        }
+
+        const usedProofToken = await transaction.payment.findUnique({
+          where: { proofTokenId: data.proofTokenId },
+          select: { id: true },
+        });
+        if (usedProofToken) {
+          throw new AppError(409, "This payment proof has already been used");
+        }
+
+        return transaction.payment.create({
+          data: {
+            enrollmentId: data.enrollmentId,
+            proofTokenId: data.proofTokenId,
+            paymentAccountId: data.paymentAccountId,
+            platformPaymentAccountId: data.platformPaymentAccountId,
+            platformAccountLabel: data.platformAccountLabel,
+            platformAccountValue: data.platformAccountValue,
+            platformPaymentMethod: data.platformPaymentMethod,
+            amount: data.amount,
+            commissionPercent: data.commissionPercent,
+            platformAmount: data.platformAmount,
+            trainerNetAmount: data.trainerNetAmount,
+            method: data.method,
+            transactionRef: data.transactionRef,
+            proofUrl: data.proofUrl,
+            proofPublicId: data.proofPublicId,
+          },
+          include: paymentInclude,
+        });
+      }, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      }));
+    } catch (error) {
+      if (isUniqueConstraintFor(error, "proofTokenId")) {
+        throw new AppError(409, "This payment proof has already been used");
       }
-
-      return transaction.payment.create({
-        data: {
-          enrollmentId: data.enrollmentId,
-          paymentAccountId: data.paymentAccountId,
-          platformPaymentAccountId: data.platformPaymentAccountId,
-          platformAccountLabel: data.platformAccountLabel,
-          platformAccountValue: data.platformAccountValue,
-          platformPaymentMethod: data.platformPaymentMethod,
-          amount: data.amount,
-          commissionPercent: data.commissionPercent,
-          platformAmount: data.platformAmount,
-          trainerNetAmount: data.trainerNetAmount,
-          method: data.method,
-          transactionRef: data.transactionRef,
-          proofUrl: data.proofUrl,
-          proofPublicId: data.proofPublicId,
-        },
-        include: paymentInclude,
-      });
-    }, {
-      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-    }));
+      throw error;
+    }
   }
 
   review(
@@ -406,4 +435,15 @@ export class PaymentsRepository {
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
   }
+}
+
+function isUniqueConstraintFor(error: unknown, field: string): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
+    return false;
+  }
+
+  const target = error.meta?.target;
+  return Array.isArray(target)
+    ? target.includes(field)
+    : typeof target === "string" && target.includes(field);
 }

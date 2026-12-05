@@ -19,20 +19,18 @@ import {
 import { FileInterceptor } from "@nestjs/platform-express";
 import { UserRole } from "@prisma/client";
 import type { Express } from "express";
-import { paginationQuerySchema } from "../../utils/pagination.js";
-import {
-  confirmTrainerPayoutSchema,
-  createPaymentSchema,
-  disputeTrainerPayoutSchema,
-  paymentAccountSchema,
-  platformCommissionSchema,
-  platformPaymentAccountSchema,
-  refundPaymentSchema,
-  resolveTrainerPayoutDisputeSchema,
-  reviewPaymentSchema,
-  trainerPayoutSchema,
-  updatePlatformPaymentAccountSchema,
-} from "./payments.schemas.js";
+import { PaginationQueryDto } from "../../common/dto/pagination-query.dto.js";
+import { ConfirmTrainerPayoutDto } from "./dto/confirm-trainer-payout.dto.js";
+import { CreatePaymentDto } from "./dto/create-payment.dto.js";
+import { DisputeTrainerPayoutDto } from "./dto/dispute-trainer-payout.dto.js";
+import { PaymentAccountDto } from "./dto/payment-account.dto.js";
+import { PaymentMethodsQueryDto, TrainerBalanceQueryDto } from "./dto/payment-query.dto.js";
+import { PlatformCommissionDto } from "./dto/platform-commission.dto.js";
+import { PlatformPaymentAccountDto, UpdatePlatformPaymentAccountDto } from "./dto/platform-payment-account.dto.js";
+import { RefundPaymentDto } from "./dto/refund-payment.dto.js";
+import { ResolveTrainerPayoutDisputeDto } from "./dto/resolve-trainer-payout-dispute.dto.js";
+import { ReviewPaymentDto } from "./dto/review-payment.dto.js";
+import { TrainerPayoutDto } from "./dto/trainer-payout.dto.js";
 import { PaymentsService } from "./payments.service.js";
 import { getPagination } from "../../utils/pagination.js";
 import { CurrentUser } from "../../common/auth/current-user.decorator.js";
@@ -40,7 +38,6 @@ import { JwtAuthGuard, type AuthenticatedUser } from "../../common/auth/jwt-auth
 import { PasswordChangeGuard } from "../../common/auth/password-change.guard.js";
 import { Roles } from "../../common/auth/roles.decorator.js";
 import { RolesGuard } from "../../common/auth/roles.guard.js";
-import { ZodValidationPipe } from "../../common/validation/zod-validation.pipe.js";
 
 @Controller("api/payments")
 @UseGuards(JwtAuthGuard, PasswordChangeGuard, RolesGuard)
@@ -50,7 +47,7 @@ export class PaymentsController {
   @Get()
   async list(
     @CurrentUser() actor: AuthenticatedUser,
-    @Query(new ZodValidationPipe(paginationQuerySchema)) query: { page: number; pageSize: number; search: string },
+    @Query() query: PaginationQueryDto,
   ) {
     const result = await this.service.list(actor, query.page, query.pageSize, query.search);
     return {
@@ -60,9 +57,8 @@ export class PaymentsController {
   }
 
   @Get("methods")
-  async methods(@CurrentUser() actor: AuthenticatedUser, @Query() query: Record<string, unknown>) {
-    const enrollmentId = typeof query.enrollmentId === "string" ? query.enrollmentId : undefined;
-    return { methods: await this.service.getPaymentMethods(enrollmentId, actor) };
+  async methods(@CurrentUser() actor: AuthenticatedUser, @Query() query: PaymentMethodsQueryDto) {
+    return { methods: await this.service.getPaymentMethods(query.enrollmentId, actor) };
   }
 
   @Get("platform/accounts")
@@ -74,7 +70,7 @@ export class PaymentsController {
   @Post("platform/accounts")
   @Roles(UserRole.ADMIN)
   async createPlatformAccount(
-    @Body(new ZodValidationPipe(platformPaymentAccountSchema)) input: Parameters<PaymentsService["createPlatformPaymentAccount"]>[0],
+    @Body() input: PlatformPaymentAccountDto,
   ) {
     return { account: await this.service.createPlatformPaymentAccount(input) };
   }
@@ -83,7 +79,7 @@ export class PaymentsController {
   @Roles(UserRole.ADMIN)
   async updatePlatformAccount(
     @Param("id") id: string,
-    @Body(new ZodValidationPipe(updatePlatformPaymentAccountSchema)) input: Parameters<PaymentsService["updatePlatformPaymentAccount"]>[1],
+    @Body() input: UpdatePlatformPaymentAccountDto,
   ) {
     return { account: await this.service.updatePlatformPaymentAccount(id, input) };
   }
@@ -104,7 +100,7 @@ export class PaymentsController {
   @Put("platform/commission")
   @Roles(UserRole.ADMIN)
   async setCommission(
-    @Body(new ZodValidationPipe(platformCommissionSchema)) input: Parameters<PaymentsService["setPlatformCommission"]>[0],
+    @Body() input: PlatformCommissionDto,
   ) {
     const settings = await this.service.setPlatformCommission(input);
     return { commissionPercent: settings.commissionPercent };
@@ -112,8 +108,12 @@ export class PaymentsController {
 
   @Get("trainer/balance")
   @Roles(UserRole.ADMIN, UserRole.TRAINER)
-  async trainerBalance(@CurrentUser() actor: AuthenticatedUser, @Query() query: Record<string, unknown>) {
-    const trainerId = actor.role === UserRole.ADMIN && typeof query.trainerId === "string"
+  async trainerBalance(@CurrentUser() actor: AuthenticatedUser, @Query() query: TrainerBalanceQueryDto) {
+    if (actor.role === UserRole.ADMIN && query.trainerId !== undefined && query.trainerId.trim().length === 0) {
+      throw new BadRequestException("trainerId must not be empty");
+    }
+
+    const trainerId = actor.role === UserRole.ADMIN && query.trainerId !== undefined
       ? query.trainerId
       : actor.sub;
     return this.service.getTrainerBalance(trainerId);
@@ -129,7 +129,7 @@ export class PaymentsController {
   @Roles(UserRole.ADMIN)
   async createPayout(
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(trainerPayoutSchema)) input: Parameters<PaymentsService["createTrainerPayout"]>[0],
+    @Body() input: TrainerPayoutDto,
   ) {
     return { payout: await this.service.createTrainerPayout(input, actor.sub) };
   }
@@ -139,7 +139,7 @@ export class PaymentsController {
   async confirmPayout(
     @Param("id") id: string,
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(confirmTrainerPayoutSchema)) input: Parameters<PaymentsService["confirmTrainerPayout"]>[2],
+    @Body() input: ConfirmTrainerPayoutDto,
   ) {
     return { payout: await this.service.confirmTrainerPayout(id, actor, input) };
   }
@@ -149,7 +149,7 @@ export class PaymentsController {
   async disputePayout(
     @Param("id") id: string,
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(disputeTrainerPayoutSchema)) input: Parameters<PaymentsService["disputeTrainerPayout"]>[2],
+    @Body() input: DisputeTrainerPayoutDto,
   ) {
     return { payout: await this.service.disputeTrainerPayout(id, actor, input) };
   }
@@ -159,7 +159,7 @@ export class PaymentsController {
   async resolvePayoutDispute(
     @Param("id") id: string,
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(resolveTrainerPayoutDisputeSchema)) input: Parameters<PaymentsService["resolveTrainerPayoutDispute"]>[2],
+    @Body() input: ResolveTrainerPayoutDisputeDto,
   ) {
     return { payout: await this.service.resolveTrainerPayoutDispute(id, actor, input) };
   }
@@ -181,7 +181,7 @@ export class PaymentsController {
   @HttpCode(HttpStatus.OK)
   async saveTrainerAccount(
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(paymentAccountSchema)) input: Parameters<PaymentsService["saveTrainerAccount"]>[1],
+    @Body() input: PaymentAccountDto,
   ) {
     return { account: await this.service.saveTrainerAccount(actor.sub, input) };
   }
@@ -216,7 +216,7 @@ export class PaymentsController {
   @Roles(UserRole.USER)
   async create(
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(createPaymentSchema)) input: Parameters<PaymentsService["create"]>[1],
+    @Body() input: CreatePaymentDto,
   ) {
     return { payment: await this.service.create(actor, input) };
   }
@@ -227,7 +227,7 @@ export class PaymentsController {
   async refund(
     @Param("id") id: string,
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(refundPaymentSchema)) input: Parameters<PaymentsService["refundVerifiedPayment"]>[2],
+    @Body() input: RefundPaymentDto,
   ) {
     return this.service.refundVerifiedPayment(id, actor, input);
   }
@@ -237,7 +237,7 @@ export class PaymentsController {
   async review(
     @Param("id") id: string,
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(reviewPaymentSchema)) input: Parameters<PaymentsService["review"]>[2],
+    @Body() input: ReviewPaymentDto,
   ) {
     return { payment: await this.service.review(id, actor, input) };
   }

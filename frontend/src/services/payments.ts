@@ -9,7 +9,7 @@ export async function getPaymentMethods(enrollmentId: string) {
 export async function uploadPaymentProof(file: File) {
   const formData = new FormData();
   formData.append("proof", file);
-  const response = await apiFetch<{ proofUrl: string; proofId: string }>("/payments/proof", {
+  const response = await apiFetch<{ proofUrl: string; proofToken: string }>("/payments/proof", {
     method: "POST",
     body: formData,
   });

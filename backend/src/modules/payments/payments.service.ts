@@ -1,21 +1,20 @@
 import { PaymentMethod, Prisma, UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { PaymentsRepository, PaymentWithRelations } from "./payments.repository.js";
-import {
-  CreatePaymentInput,
-  PaymentAccountInput,
-  PlatformCommissionInput,
-  PlatformPaymentAccountInput,
-  ReviewPaymentInput,
-  ConfirmTrainerPayoutInput,
-  DisputeTrainerPayoutInput,
-  TrainerPayoutInput,
-  ResolveTrainerPayoutDisputeInput,
-  RefundPaymentInput,
-} from "./payments.schemas.js";
+import type { CreatePaymentDto } from "./dto/create-payment.dto.js";
+import type { PaymentAccountDto } from "./dto/payment-account.dto.js";
+import type { PlatformCommissionDto } from "./dto/platform-commission.dto.js";
+import type { PlatformPaymentAccountDto, UpdatePlatformPaymentAccountDto } from "./dto/platform-payment-account.dto.js";
+import type { ReviewPaymentDto } from "./dto/review-payment.dto.js";
+import type { ConfirmTrainerPayoutDto } from "./dto/confirm-trainer-payout.dto.js";
+import type { DisputeTrainerPayoutDto } from "./dto/dispute-trainer-payout.dto.js";
+import type { TrainerPayoutDto } from "./dto/trainer-payout.dto.js";
+import type { ResolveTrainerPayoutDisputeDto } from "./dto/resolve-trainer-payout-dispute.dto.js";
+import type { RefundPaymentDto } from "./dto/refund-payment.dto.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { VideoStorageService } from "../../infrastructure/storage/video-storage.service.js";
 import { calculatePaymentSplit } from "./payment-split.js";
+import { createPaymentProofToken, readPaymentProofToken } from "./payment-proof.js";
 import type { UploadedFile } from "../../utils/uploaded-file.js";
 
 export type PaymentActor = { sub: string; role: UserRole };
@@ -85,11 +84,11 @@ export class PaymentsService {
     return this.repository.listPlatformPaymentAccounts();
   }
 
-  createPlatformPaymentAccount(input: PlatformPaymentAccountInput) {
+  createPlatformPaymentAccount(input: PlatformPaymentAccountDto) {
     return this.repository.createPlatformPaymentAccount(input);
   }
 
-  updatePlatformPaymentAccount(id: string, input: Partial<PlatformPaymentAccountInput>) {
+  updatePlatformPaymentAccount(id: string, input: UpdatePlatformPaymentAccountDto) {
     return this.repository.updatePlatformPaymentAccount(id, input);
   }
 
@@ -102,7 +101,7 @@ export class PaymentsService {
     return { commissionPercent: commissionPercent?.toNumber() ?? null };
   }
 
-  async setPlatformCommission(input: PlatformCommissionInput) {
+  async setPlatformCommission(input: PlatformCommissionDto) {
     return this.repository.saveCommissionPercent(new Prisma.Decimal(input.commissionPercent));
   }
 
@@ -116,7 +115,7 @@ export class PaymentsService {
     return payouts.map((payout) => ({ ...payout, amount: payout.amount.toNumber() }));
   }
 
-  async createTrainerPayout(input: TrainerPayoutInput, reviewerId: string) {
+  async createTrainerPayout(input: TrainerPayoutDto, reviewerId: string) {
     try {
       const payout = await this.repository.createTrainerPayout({
         ...input,
@@ -147,7 +146,7 @@ export class PaymentsService {
     }
   }
 
-  async confirmTrainerPayout(payoutId: string, actor: PaymentActor, input: ConfirmTrainerPayoutInput) {
+  async confirmTrainerPayout(payoutId: string, actor: PaymentActor, input: ConfirmTrainerPayoutDto) {
     if (actor.role !== UserRole.TRAINER) throw new AppError(403, "Only the trainer can confirm receipt of a payout");
 
     const payout = await this.repository.confirmTrainerPayout(payoutId, actor.sub, input.confirmationNote);
@@ -164,7 +163,7 @@ export class PaymentsService {
     return payout;
   }
 
-  async disputeTrainerPayout(payoutId: string, actor: PaymentActor, input: DisputeTrainerPayoutInput) {
+  async disputeTrainerPayout(payoutId: string, actor: PaymentActor, input: DisputeTrainerPayoutDto) {
     if (actor.role !== UserRole.TRAINER) throw new AppError(403, "Only the trainer can dispute receipt of a payout");
 
     const payout = await this.repository.disputeTrainerPayout(payoutId, actor.sub, input.disputeNote);
@@ -189,7 +188,7 @@ export class PaymentsService {
     return payout;
   }
 
-  async resolveTrainerPayoutDispute(payoutId: string, actor: PaymentActor, input: ResolveTrainerPayoutDisputeInput) {
+  async resolveTrainerPayoutDispute(payoutId: string, actor: PaymentActor, input: ResolveTrainerPayoutDisputeDto) {
     if (actor.role !== UserRole.ADMIN) throw new AppError(403, "Only admins can resolve payout disputes");
 
     const payout = await this.repository.resolveTrainerPayoutDispute(
@@ -246,7 +245,7 @@ export class PaymentsService {
     return this.repository.findTrainerAccountsForAdmin(trainerId);
   }
 
-  saveTrainerAccount(trainerId: string, input: PaymentAccountInput) {
+  saveTrainerAccount(trainerId: string, input: PaymentAccountDto) {
     return this.repository.createTrainerAccount(trainerId, input);
   }
 
@@ -261,7 +260,11 @@ export class PaymentsService {
     if (!file.mimetype.startsWith("image/")) {
       throw new AppError(400, "Only image files are supported for payment proofs");
     }
-    return this.videoStorage.uploadPaymentProof(file);
+    const uploadedProof = await this.videoStorage.uploadPaymentProof(file);
+    return {
+      proofUrl: uploadedProof.proofUrl,
+      proofToken: createPaymentProofToken(actor.sub, uploadedProof.proofUrl),
+    };
   }
 
   async getById(id: string, actor: PaymentActor) {
@@ -276,11 +279,12 @@ export class PaymentsService {
       : { ...payment, proofUrl: null, proofPublicId: null };
   }
 
-  async create(actor: PaymentActor, input: CreatePaymentInput) {
+  async create(actor: PaymentActor, input: CreatePaymentDto) {
     if (actor.role !== UserRole.USER) {
       throw new AppError(403, "Only users can submit payments");
     }
 
+    const proof = readPaymentProofToken(actor.sub, input.proofToken);
     const enrollment = await this.repository.findEnrollmentById(input.enrollmentId);
     if (!enrollment || enrollment.user.id !== actor.sub) {
       throw new AppError(404, "Enrollment not found");
@@ -301,6 +305,8 @@ export class PaymentsService {
 
     try {
       const payment = await this.repository.create({
+        userId: actor.sub,
+        proofTokenId: proof.tokenId,
         enrollmentId: input.enrollmentId,
         platformPaymentAccountId: paymentAccount.id,
         platformAccountLabel: paymentAccount.label,
@@ -312,8 +318,8 @@ export class PaymentsService {
         trainerNetAmount,
         method: input.method,
         transactionRef: input.transactionRef,
-        proofUrl: input.proofUrl,
-        proofPublicId: input.proofPublicId,
+        proofUrl: proof.proofUrl,
+        proofPublicId: null,
       });
       return this.withSignedProofUrl(payment);
     } catch (error) {
@@ -327,10 +333,14 @@ export class PaymentsService {
     }
   }
 
-  async review(id: string, actor: PaymentActor, input: ReviewPaymentInput) {
+  async review(id: string, actor: PaymentActor, input: ReviewPaymentDto) {
     const payment = await this.getById(id, actor);
 
     if (actor.role !== UserRole.ADMIN) throw new AppError(403, "Only admins can verify platform transfers");
+
+    if (payment.enrollment.user.id === actor.sub) {
+      throw new AppError(403, "Admins cannot review their own payments");
+    }
 
     if (payment.status !== "PENDING") {
       throw new AppError(409, "This payment has already been reviewed");
@@ -353,7 +363,7 @@ export class PaymentsService {
     return this.withSignedProofUrl(reviewedPayment);
   }
 
-  async refundVerifiedPayment(id: string, actor: PaymentActor, input: RefundPaymentInput) {
+  async refundVerifiedPayment(id: string, actor: PaymentActor, input: RefundPaymentDto) {
     if (actor.role !== UserRole.ADMIN) throw new AppError(403, "Only admins can process refunds");
 
     let result;

@@ -20,7 +20,7 @@ export default function PaymentSubmitPage() {
 
   const [transactionRef, setTransactionRef] = useState("");
   const [proofUrl, setProofUrl] = useState("");
-  const [proofPublicId, setProofPublicId] = useState("");
+  const [proofToken, setProofToken] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [uploadingProof, setUploadingProof] = useState(false);
   const [methods, setMethods] = useState<PaymentMethodOption[]>([]);
@@ -74,21 +74,20 @@ export default function PaymentSubmitPage() {
     setSubmitting(true);
 
     try {
-      let uploadedProofUrl = proofUrl;
+      let uploadedProofToken = proofToken;
       if (proofFile) {
         setUploadingProof(true);
         const uploadedProof = await uploadPaymentProof(proofFile);
-        uploadedProofUrl = uploadedProof.proofUrl;
-        setProofPublicId(uploadedProof.proofId);
-        setProofUrl(uploadedProofUrl);
+        uploadedProofToken = uploadedProof.proofToken;
+        setProofToken(uploadedProofToken);
+        setProofUrl(uploadedProof.proofUrl);
       }
       await createPayment({
         enrollmentId: enrollment!.id,
         platformPaymentAccountId: selectedAccountId,
         method: methods.find((method) => method.id === selectedAccountId)?.method ?? "MANUAL_TRANSFER",
         transactionRef,
-        proofUrl: uploadedProofUrl || null,
-        proofPublicId: proofPublicId || null,
+        proofToken: uploadedProofToken,
       });
 
       setSuccess("Payment submitted successfully! Awaiting admin review.");

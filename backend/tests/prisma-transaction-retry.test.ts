@@ -6,6 +6,7 @@ import { AppError } from "../src/utils/app-error.js";
 import { retrySerializableTransaction } from "../src/infrastructure/prisma/prisma-transaction-retry.js";
 import { PaymentsRepository } from "../src/modules/payments/payments.repository.js";
 import { PaymentsService } from "../src/modules/payments/payments.service.js";
+import { createPaymentProofToken } from "../src/modules/payments/payment-proof.js";
 import { NotificationsService } from "../src/modules/notifications/notifications.service.js";
 import { VideoStorageService } from "../src/infrastructure/storage/video-storage.service.js";
 
@@ -182,15 +183,32 @@ test("payout retries the database transaction with the same reference and notifi
   assert.equal(notifications.length, 1);
 });
 
-function paymentCreationDatabase(options: { pending?: boolean; conflictEveryAttempt?: boolean }) {
+function paymentCreationDatabase(options: {
+  pending?: boolean;
+  conflictEveryAttempt?: boolean;
+  transactionEnrollmentStatus?: string;
+}) {
   let transactionAttempts = 0;
   const isolationLevels: Array<Prisma.TransactionIsolationLevel | undefined> = [];
   const transactionReferences: string[] = [];
+  const consumedProofTokenIds = new Set<string>();
+  let stagedProofTokenIds: string[] = [];
   const transaction = {
+    enrollment: {
+      findUnique: async () => ({
+        userId: "user-test",
+        status: options.transactionEnrollmentStatus ?? "PENDING_PAYMENT",
+      }),
+    },
     payment: {
       findFirst: async () => options.pending ? { id: "existing-payment" } : null,
-      create: async ({ data }: { data: { transactionRef: string } }) => {
+      findUnique: async ({ where }: { where: { proofTokenId?: string } }) =>
+        where.proofTokenId && consumedProofTokenIds.has(where.proofTokenId)
+          ? { id: "existing-proof-payment" }
+          : null,
+      create: async ({ data }: { data: { transactionRef: string; proofTokenId: string } }) => {
         transactionReferences.push(data.transactionRef);
+        stagedProofTokenIds.push(data.proofTokenId);
         return { id: "created-payment" };
       },
     },
@@ -220,8 +238,10 @@ function paymentCreationDatabase(options: { pending?: boolean; conflictEveryAtte
     ) => {
       transactionAttempts += 1;
       isolationLevels.push(transactionOptions?.isolationLevel);
+      stagedProofTokenIds = [];
       const result = await callback(transaction);
       if (options.conflictEveryAttempt) throw prismaError("P2034");
+      stagedProofTokenIds.forEach((tokenId) => consumedProofTokenIds.add(tokenId));
       return result;
     },
   } as unknown as PrismaClient;
@@ -233,7 +253,7 @@ const paymentInput = {
   platformPaymentAccountId: "platform-account-test",
   method: "BANK_TRANSFER" as const,
   transactionRef: "PAYMENT-RETRY-TEST",
-  proofUrl: "https://res.cloudinary.com/test/image/upload/proof.jpg",
+  proofToken: createPaymentProofToken("user-test", "https://res.cloudinary.com/test/image/upload/proof.jpg"),
 };
 
 test("payment creation maps exhausted P2034 retries to 503, not pending-payment conflict", async () => {
@@ -261,6 +281,42 @@ test("actual pending-payment conflicts retain their 409 response", async () => {
     (error: unknown) => error instanceof AppError &&
       error.statusCode === 409 &&
       error.message === "This enrollment already has a pending payment",
+  );
+
+  assert.equal(harness.transactionAttempts, 1);
+  assert.deepEqual(harness.transactionReferences, []);
+});
+
+test("a proof token can create only one payment, even across different enrollments", async () => {
+  const harness = paymentCreationDatabase({});
+  const service = createPaymentsService(harness.database, mockNotifications([]));
+
+  await service.create({ sub: "user-test", role: UserRole.USER }, paymentInput);
+
+  await assert.rejects(
+    () => service.create({ sub: "user-test", role: UserRole.USER }, {
+      ...paymentInput,
+      enrollmentId: "another-enrollment",
+      transactionRef: "PAYMENT-REPLAY-TEST",
+    }),
+    (error: unknown) => error instanceof AppError &&
+      error.statusCode === 409 &&
+      error.message === "This payment proof has already been used",
+  );
+
+  assert.equal(harness.transactionAttempts, 2);
+  assert.deepEqual(harness.transactionReferences, ["PAYMENT-RETRY-TEST"]);
+});
+
+test("payment creation rechecks enrollment status inside the transaction", async () => {
+  const harness = paymentCreationDatabase({ transactionEnrollmentStatus: "ACTIVE" });
+  const service = createPaymentsService(harness.database, mockNotifications([]));
+
+  await assert.rejects(
+    () => service.create({ sub: "user-test", role: UserRole.USER }, paymentInput),
+    (error: unknown) => error instanceof AppError &&
+      error.statusCode === 409 &&
+      error.message === "This enrollment is not waiting for payment",
   );
 
   assert.equal(harness.transactionAttempts, 1);

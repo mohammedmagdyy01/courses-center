@@ -26,6 +26,7 @@ if (!testDatabaseUrl) {
   const app = await createNestApplication();
   const { prisma } = await import("../src/infrastructure/prisma/prisma.client.js");
   const { hashPassword } = await import("../src/modules/auth/password.js");
+  const { createPaymentProofToken } = await import("../src/modules/payments/payment-proof.js");
 
   before(async () => {
     await app.listen(0, "127.0.0.1");
@@ -143,7 +144,10 @@ if (!testDatabaseUrl) {
         platformPaymentAccountId: platformAccount.id,
         method: "BANK_TRANSFER",
         transactionRef: `TX-${suffix}`,
-        proofUrl: "https://res.cloudinary.com/test/image/upload/proof.jpg",
+        proofToken: createPaymentProofToken(
+          user.id,
+          "https://res.cloudinary.com/test/image/upload/proof.jpg",
+        ),
       });
       assert.equal(paymentResponse.status, 201);
       assert.equal(paymentResponse.body.payment.platformAmount, "7.5");

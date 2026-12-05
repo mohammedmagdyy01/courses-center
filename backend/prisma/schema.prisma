@@ -239,6 +239,7 @@ model Payment {
   method                   PaymentMethod           @default(MANUAL_TRANSFER)
   status                   PaymentStatus           @default(PENDING)
   transactionRef           String
+  proofTokenId              String?                 @unique
   proofUrl                 String?
   proofPublicId            String?
   rejectionReason          String?

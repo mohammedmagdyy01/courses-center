@@ -54,8 +54,7 @@ export type CreatePaymentPayload = {
   platformPaymentAccountId: string;
   method: PaymentMethod;
   transactionRef: string;
-  proofUrl?: string | null;
-  proofPublicId?: string | null;
+  proofToken: string;
 };
 
 export type PaymentMethod = "BANK_TRANSFER" | "INSTAPAY" | "VODAFONE_CASH" | "MANUAL_TRANSFER";
