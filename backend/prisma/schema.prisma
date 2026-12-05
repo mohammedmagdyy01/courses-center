@@ -138,6 +138,7 @@ model Course {
   price           Decimal      @default(0) @db.Decimal(10, 2)
   discountPercent Int          @default(0)
   isPublished     Boolean      @default(false)
+  isFinished      Boolean      @default(false)
   categoryId      String
   trainerId       String
   category        Category     @relation(fields: [categoryId], references: [id], onDelete: Restrict)

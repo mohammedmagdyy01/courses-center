@@ -17,14 +17,15 @@ import {
 import { FileInterceptor } from "@nestjs/platform-express";
 import { UserRole } from "@prisma/client";
 import type { Express } from "express";
-import { createLessonSchema, updateLessonSchema, updateProgressSchema } from "./progress.schemas.js";
 import { ProgressService } from "./progress.service.js";
 import { CurrentUser } from "../../common/auth/current-user.decorator.js";
 import { JwtAuthGuard, type AuthenticatedUser } from "../../common/auth/jwt-auth.guard.js";
 import { PasswordChangeGuard } from "../../common/auth/password-change.guard.js";
 import { Roles } from "../../common/auth/roles.decorator.js";
 import { RolesGuard } from "../../common/auth/roles.guard.js";
-import { ZodValidationPipe } from "../../common/validation/zod-validation.pipe.js";
+import { CreateLessonDto } from "./dto/create-lesson.dto.js";
+import { UpdateLessonDto } from "./dto/update-lesson.dto.js";
+import { UpdateProgressDto } from "./dto/update-progress.dto.js";
 
 @Controller("api/progress")
 @UseGuards(JwtAuthGuard, PasswordChangeGuard, RolesGuard)
@@ -40,7 +41,7 @@ export class ProgressController {
   @Roles(UserRole.ADMIN, UserRole.TRAINER)
   async createLesson(
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(createLessonSchema)) input: Parameters<ProgressService["createLesson"]>[1],
+    @Body() input: CreateLessonDto,
   ) {
     return { lesson: await this.service.createLesson(actor, input) };
   }
@@ -50,7 +51,7 @@ export class ProgressController {
   async updateLesson(
     @Param("id") id: string,
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(updateLessonSchema)) input: Parameters<ProgressService["updateLesson"]>[2],
+    @Body() input: UpdateLessonDto,
   ) {
     return { lesson: await this.service.updateLesson(id, actor, input) };
   }
@@ -91,7 +92,7 @@ export class ProgressController {
   async updateLessonProgress(
     @Param("lessonId") lessonId: string,
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(updateProgressSchema)) input: Parameters<ProgressService["updateLessonProgress"]>[2],
+    @Body() input: UpdateProgressDto,
   ) {
     return {
       progress: await this.service.updateLessonProgress(lessonId, actor, input),

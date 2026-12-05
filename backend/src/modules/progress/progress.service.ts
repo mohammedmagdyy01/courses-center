@@ -3,12 +3,10 @@ import { AppError } from "../../utils/app-error.js";
 import { ProgressRepository, LessonWithCourse } from "./progress.repository.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { VideoStorageService } from "../../infrastructure/storage/video-storage.service.js";
-import {
-  CreateLessonInput,
-  UpdateLessonInput,
-  UpdateProgressInput,
-} from "./progress.schemas.js";
 import type { UploadedFile } from "../../utils/uploaded-file.js";
+import type { CreateLessonDto } from "./dto/create-lesson.dto.js";
+import type { UpdateLessonDto } from "./dto/update-lesson.dto.js";
+import type { UpdateProgressDto } from "./dto/update-progress.dto.js";
 
 export type ProgressActor = { sub: string; role: UserRole };
 
@@ -20,7 +18,11 @@ export class ProgressService {
   ) {}
 
   async listLessons(courseId: string, actor: ProgressActor) {
-    await this.ensureCourseExists(courseId);
+    const course = await this.ensureCourseExists(courseId);
+
+    if (actor.role === UserRole.TRAINER && course.trainerId !== actor.sub) {
+      throw new AppError(404, "Course not found");
+    }
 
     if (actor.role === UserRole.USER) {
       const enrollment = await this.repository.findActiveEnrollmentForCourse(actor.sub, courseId);
@@ -33,13 +35,13 @@ export class ProgressService {
     return lessons.map((lesson) => this.withSignedVideoUrl(lesson));
   }
 
-  async createLesson(actor: ProgressActor, input: CreateLessonInput) {
+  async createLesson(actor: ProgressActor, input: CreateLessonDto) {
     const course = await this.ensureCourseExists(input.courseId);
     this.ensureCourseManager(actor, course.trainerId);
     return this.repository.createLesson(input);
   }
 
-  async updateLesson(id: string, actor: ProgressActor, input: UpdateLessonInput) {
+  async updateLesson(id: string, actor: ProgressActor, input: UpdateLessonDto) {
     const lesson = await this.ensureLessonExists(id);
     this.ensureCourseManager(actor, lesson.course.trainerId);
     return this.repository.updateLesson(id, input);
@@ -77,14 +79,23 @@ export class ProgressService {
 
     const progress = await this.repository.findUserProgress(actor.sub);
     return progress.map((enrollment) => {
+      const publishedLessons = enrollment.course.lessons.flatMap((lesson) => {
+        const { isPublished, ...visibleLesson } = lesson;
+        return isPublished ? [visibleLesson] : [];
+      });
+      const publishedProgress = enrollment.progress.flatMap((item) => {
+        const { isPublished, ...visibleLesson } = item.lesson;
+        return isPublished ? [{ ...item, lesson: visibleLesson }] : [];
+      });
+
       if (enrollment.status === "ACTIVE" || enrollment.status === "COMPLETED") {
         return {
           ...enrollment,
           course: {
             ...enrollment.course,
-            lessons: enrollment.course.lessons.map((lesson) => this.withSignedVideoUrl(lesson)),
+            lessons: publishedLessons.map((lesson) => this.withSignedVideoUrl(lesson)),
           },
-          progress: enrollment.progress.map((item) => ({
+          progress: publishedProgress.map((item) => ({
             ...item,
             lesson: this.withSignedVideoUrl(item.lesson),
           })),
@@ -95,9 +106,9 @@ export class ProgressService {
         ...enrollment,
         course: {
           ...enrollment.course,
-          lessons: enrollment.course.lessons.map((lesson) => ({ ...lesson, contentUrl: null })),
+          lessons: publishedLessons.map((lesson) => ({ ...lesson, contentUrl: null })),
         },
-        progress: enrollment.progress.map((item) => ({
+        progress: publishedProgress.map((item) => ({
           ...item,
           lesson: { ...item.lesson, contentUrl: null },
         })),
@@ -108,7 +119,7 @@ export class ProgressService {
   async updateLessonProgress(
     lessonId: string,
     actor: ProgressActor,
-    input: UpdateProgressInput,
+    input: UpdateProgressDto,
   ) {
     if (actor.role !== UserRole.USER) {
       throw new AppError(403, "Only users can update learning progress");
@@ -124,7 +135,7 @@ export class ProgressService {
       ? Math.round((result.completedCount / result.lessonCount) * 100)
       : 0;
 
-    if (progressPercentage === 100 && input.completed && !result.wasAlreadyCompleted) {
+    if (result.newlyCompleted) {
       await this.notifications.create({
         userId: actor.sub,
         type: "COURSE_COMPLETED",
@@ -133,7 +144,13 @@ export class ProgressService {
       });
     }
 
-    return { ...result, progressPercentage };
+    return {
+      progress: result.progress,
+      lessonCount: result.lessonCount,
+      completedCount: result.completedCount,
+      wasAlreadyCompleted: result.wasAlreadyCompleted,
+      progressPercentage,
+    };
   }
 
   private withSignedVideoUrl<T extends { contentUrl: string | null; videoPublicId?: string | null }>(lesson: T) {

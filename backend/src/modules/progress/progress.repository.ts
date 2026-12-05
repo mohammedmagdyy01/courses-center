@@ -1,4 +1,6 @@
 import { Prisma, PrismaClient, UserRole } from "@prisma/client";
+import { retrySerializableTransaction } from "../../infrastructure/prisma/prisma-transaction-retry.js";
+import { AppError } from "../../utils/app-error.js";
 
 const lessonInclude = {
   course: { select: { id: true, title: true, trainerId: true } },
@@ -70,7 +72,7 @@ export class ProgressRepository {
       where: {
         userId,
         status: { in: ["ACTIVE", "COMPLETED"] },
-        course: { lessons: { some: { id: lessonId } } },
+        course: { lessons: { some: { id: lessonId, isPublished: true } } },
       },
       select: { id: true, courseId: true },
     });
@@ -87,63 +89,91 @@ export class ProgressRepository {
             lessons: {
               where: { isPublished: true },
               orderBy: { position: "asc" },
-              select: { id: true, title: true, position: true, contentUrl: true, videoPublicId: true },
+              select: { id: true, title: true, position: true, contentUrl: true, videoPublicId: true, isPublished: true },
             },
           },
         },
-        progress: { include: { lesson: { select: { id: true, title: true, position: true, contentUrl: true, videoPublicId: true } } } },
+        progress: {
+          where: { lesson: { is: { isPublished: true } } },
+          include: {
+            lesson: {
+              select: { id: true, title: true, position: true, contentUrl: true, videoPublicId: true, isPublished: true },
+            },
+          },
+        },
       },
       orderBy: { enrolledAt: "desc" },
     });
   }
 
   async setProgress(enrollmentId: string, lessonId: string, completed: boolean, watchedSeconds?: number) {
-    return this.database.$transaction(async (transaction) => {
-      const lesson = await transaction.lesson.findUnique({
-        where: { id: lessonId },
-        select: { courseId: true },
-      });
-
-      if (!lesson) {
-        throw new Error("Lesson not found");
-      }
-
-      const existingProgress = await transaction.lessonProgress.findUnique({
-        where: { enrollmentId_lessonId: { enrollmentId, lessonId } },
-        select: { completedAt: true },
-      });
-
-      const progress = await transaction.lessonProgress.upsert({
-        where: { enrollmentId_lessonId: { enrollmentId, lessonId } },
-        create: { enrollmentId, lessonId, completedAt: completed ? new Date() : null, watchedSeconds: watchedSeconds ?? 0 },
-        update: { completedAt: completed ? new Date() : null, ...(watchedSeconds !== undefined ? { watchedSeconds } : {}) },
-      });
-
-      const [lessonCount, completedCount] = await Promise.all([
-        transaction.lesson.count({ where: { courseId: lesson.courseId, isPublished: true } }),
-        transaction.lessonProgress.count({
-          where: { enrollmentId, completedAt: { not: null } },
-        }),
-      ]);
-
-      if (lessonCount > 0 && completedCount === lessonCount) {
-        await transaction.enrollment.update({
-          where: { id: enrollmentId },
-          data: { status: "COMPLETED", completedAt: new Date() },
+    return retrySerializableTransaction(() =>
+      this.database.$transaction(async (transaction) => {
+        const lesson = await transaction.lesson.findFirst({
+          where: { id: lessonId, isPublished: true },
+          select: { courseId: true, course: { select: { isFinished: true } } },
         });
-      } else {
-        await transaction.enrollment.update({
-          where: { id: enrollmentId },
-          data: { status: "ACTIVE", completedAt: null },
-        });
-      }
 
-      return {
-        progress,
-        lessonCount,
-        completedCount,
-        wasAlreadyCompleted: existingProgress?.completedAt !== null && existingProgress?.completedAt !== undefined,
-      };
-    });
+        if (!lesson) {
+          throw new AppError(404, "Lesson not found");
+        }
+
+        const enrollment = await transaction.enrollment.findUnique({
+          where: { id: enrollmentId },
+          select: { courseId: true, status: true },
+        });
+        if (
+          !enrollment ||
+          enrollment.courseId !== lesson.courseId ||
+          (enrollment.status !== "ACTIVE" && enrollment.status !== "COMPLETED")
+        ) {
+          throw new AppError(403, "An active enrollment is required");
+        }
+
+        const existingProgress = await transaction.lessonProgress.findUnique({
+          where: { enrollmentId_lessonId: { enrollmentId, lessonId } },
+          select: { completedAt: true },
+        });
+
+        const progress = await transaction.lessonProgress.upsert({
+          where: { enrollmentId_lessonId: { enrollmentId, lessonId } },
+          create: { enrollmentId, lessonId, completedAt: completed ? new Date() : null, watchedSeconds: watchedSeconds ?? 0 },
+          update: { completedAt: completed ? new Date() : null, ...(watchedSeconds !== undefined ? { watchedSeconds } : {}) },
+        });
+
+        const [lessonCount, completedCount] = await Promise.all([
+          transaction.lesson.count({ where: { courseId: lesson.courseId, isPublished: true } }),
+          transaction.lessonProgress.count({
+            where: {
+              enrollmentId,
+              completedAt: { not: null },
+              lesson: { is: { courseId: lesson.courseId, isPublished: true } },
+            },
+          }),
+        ]);
+
+        let newlyCompleted = false;
+        if (
+          lesson.course.isFinished &&
+          enrollment.status === "ACTIVE" &&
+          lessonCount > 0 &&
+          completedCount === lessonCount
+        ) {
+          const transition = await transaction.enrollment.updateMany({
+            where: { id: enrollmentId, status: "ACTIVE" },
+            data: { status: "COMPLETED", completedAt: new Date() },
+          });
+          newlyCompleted = transition.count === 1;
+        }
+
+        return {
+          progress,
+          lessonCount,
+          completedCount,
+          wasAlreadyCompleted: existingProgress?.completedAt !== null && existingProgress?.completedAt !== undefined,
+          newlyCompleted,
+        };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
+    );
   }
 }

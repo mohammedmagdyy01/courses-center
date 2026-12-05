@@ -1,0 +1,1 @@
+ALTER TABLE "Course" ADD COLUMN "isFinished" BOOLEAN NOT NULL DEFAULT false;

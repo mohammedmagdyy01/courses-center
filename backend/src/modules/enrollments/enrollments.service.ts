@@ -1,10 +1,21 @@
 import { EnrollmentStatus, Prisma, UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
-import { EnrollmentsRepository } from "./enrollments.repository.js";
-import { CreateEnrollmentInput, UpdateEnrollmentInput } from "./enrollments.schemas.js";
+import { EnrollmentsRepository, type EnrollmentWithRelations } from "./enrollments.repository.js";
+import type { CreateEnrollmentDto } from "./dto/create-enrollment.dto.js";
+import type { UpdateEnrollmentDto } from "./dto/update-enrollment.dto.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 
 export type EnrollmentActor = { sub: string; role: UserRole };
+
+type EnrollmentWithoutLessons = Omit<EnrollmentWithRelations, "course"> & {
+  course: Omit<EnrollmentWithRelations["course"], "lessons">;
+};
+
+type EnrollmentWithPublishedLessons = Omit<EnrollmentWithRelations, "course"> & {
+  course: Omit<EnrollmentWithRelations["course"], "lessons"> & {
+    lessons: Array<Omit<EnrollmentWithRelations["course"]["lessons"][number], "isPublished">>;
+  };
+};
 
 export class EnrollmentsService {
   constructor(
@@ -20,7 +31,8 @@ export class EnrollmentsService {
           ? { course: { trainerId: actor.sub } }
           : { userId: actor.sub };
 
-    return this.repository.findMany(where).then((enrollments) => enrollments.map((enrollment) => this.hideLockedContent(enrollment)));
+    return this.repository.findMany(where).then((enrollments) =>
+      enrollments.map((enrollment) => this.hideLockedContent(enrollment, actor)));
   }
 
   async getById(id: string, actor: EnrollmentActor) {
@@ -30,10 +42,10 @@ export class EnrollmentsService {
       throw new AppError(404, "Enrollment not found");
     }
 
-    return this.hideLockedContent(enrollment);
+    return this.hideLockedContent(enrollment, actor);
   }
 
-  async create(actor: EnrollmentActor, input: CreateEnrollmentInput) {
+  async create(actor: EnrollmentActor, input: CreateEnrollmentDto) {
     if (actor.role !== UserRole.USER) {
       throw new AppError(403, "Only users can enroll in courses");
     }
@@ -74,11 +86,15 @@ export class EnrollmentsService {
     return enrollment;
   }
 
-  async update(id: string, actor: EnrollmentActor, input: UpdateEnrollmentInput) {
+  async update(id: string, actor: EnrollmentActor, input: UpdateEnrollmentDto) {
     await this.getById(id, actor);
 
     if (actor.role === UserRole.USER) {
       throw new AppError(403, "Users cannot update enrollment status");
+    }
+
+    if (input.status !== EnrollmentStatus.CANCELLED) {
+      throw new AppError(403, "Enrollment activation and completion must follow their respective workflows");
     }
 
     return this.repository.updateStatus(id, input.status as EnrollmentStatus);
@@ -97,15 +113,34 @@ export class EnrollmentsService {
     );
   }
 
-  private hideLockedContent<T extends { status: EnrollmentStatus; course: { lessons: Array<{ contentUrl: string | null }> } }>(enrollment: T): T {
-    if (enrollment.status === EnrollmentStatus.ACTIVE || enrollment.status === EnrollmentStatus.COMPLETED) return enrollment;
+  private hideLockedContent(
+    enrollment: EnrollmentWithRelations,
+    actor: EnrollmentActor,
+  ): EnrollmentWithoutLessons | EnrollmentWithPublishedLessons {
+    const isUnlocked = enrollment.status === EnrollmentStatus.ACTIVE || enrollment.status === EnrollmentStatus.COMPLETED;
+
+    if (actor.role === UserRole.USER && !isUnlocked) {
+      const { lessons, ...course } = enrollment.course;
+      void lessons;
+      return { ...enrollment, course };
+    }
 
     return {
       ...enrollment,
       course: {
         ...enrollment.course,
-        lessons: enrollment.course.lessons.map((lesson) => ({ ...lesson, contentUrl: null })),
+        lessons: isUnlocked
+          ? withoutPublicationState(enrollment.course.lessons)
+          : withoutPublicationState(enrollment.course.lessons)
+            .map((lesson) => ({ ...lesson, contentUrl: null })),
       },
     };
   }
+}
+
+function withoutPublicationState<T extends { isPublished: boolean }>(lessons: T[]): Array<Omit<T, "isPublished">> {
+  return lessons.flatMap((lesson) => {
+    const { isPublished, ...visibleLesson } = lesson;
+    return isPublished ? [visibleLesson] : [];
+  });
 }

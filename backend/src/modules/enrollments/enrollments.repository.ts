@@ -14,7 +14,7 @@ const enrollmentInclude = {
       lessons: {
         where: { isPublished: true },
         orderBy: { position: "asc" },
-        select: { id: true, title: true, position: true, contentUrl: true },
+        select: { id: true, title: true, position: true, contentUrl: true, isPublished: true },
       },
     },
   },

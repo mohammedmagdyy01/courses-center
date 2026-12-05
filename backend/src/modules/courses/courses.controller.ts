@@ -5,10 +5,10 @@ import { JwtAuthGuard, type AuthenticatedUser } from "../../common/auth/jwt-auth
 import { PasswordChangeGuard } from "../../common/auth/password-change.guard.js";
 import { Roles } from "../../common/auth/roles.decorator.js";
 import { RolesGuard } from "../../common/auth/roles.guard.js";
-import { paginationQuerySchema } from "../../utils/pagination.js";
-import { createCourseSchema, updateCourseSchema } from "./courses.schemas.js";
 import { CoursesService } from "./courses.service.js";
-import { ZodValidationPipe } from "../../common/validation/zod-validation.pipe.js";
+import { PaginationQueryDto } from "../../common/dto/pagination-query.dto.js";
+import { CreateCourseDto } from "./dto/create-course.dto.js";
+import { UpdateCourseDto } from "./dto/update-course.dto.js";
 
 @Controller("api/courses")
 @UseGuards(JwtAuthGuard, PasswordChangeGuard, RolesGuard)
@@ -18,7 +18,7 @@ export class CoursesController {
   @Get()
   async list(
     @CurrentUser() actor: AuthenticatedUser,
-    @Query(new ZodValidationPipe(paginationQuerySchema)) query: { page: number; pageSize: number; search: string },
+    @Query() query: PaginationQueryDto,
   ) {
     const result = await this.coursesService.list(actor, query.page, query.pageSize, query.search);
     return {
@@ -41,7 +41,7 @@ export class CoursesController {
   @Roles(UserRole.ADMIN, UserRole.TRAINER)
   async create(
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(createCourseSchema)) input: Parameters<CoursesService["create"]>[1],
+    @Body() input: CreateCourseDto,
   ) {
     return { course: await this.coursesService.create(actor, input) };
   }
@@ -51,9 +51,15 @@ export class CoursesController {
   async update(
     @Param("id") id: string,
     @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(updateCourseSchema)) input: Parameters<CoursesService["update"]>[2],
+    @Body() input: UpdateCourseDto,
   ) {
     return { course: await this.coursesService.update(id, actor, input) };
+  }
+
+  @Patch(":id/finish")
+  @Roles(UserRole.TRAINER)
+  async finish(@Param("id") id: string, @CurrentUser() actor: AuthenticatedUser) {
+    return { course: await this.coursesService.finish(id, actor) };
   }
 
   @Delete(":id")

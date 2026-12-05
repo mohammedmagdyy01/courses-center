@@ -1,4 +1,6 @@
 import { Prisma, PrismaClient, UserRole } from "@prisma/client";
+import { retrySerializableTransaction } from "../../infrastructure/prisma/prisma-transaction-retry.js";
+import { AppError } from "../../utils/app-error.js";
 
 const courseInclude = {
   category: true,
@@ -8,6 +10,11 @@ const courseInclude = {
 export type CourseWithRelations = Prisma.CourseGetPayload<{
   include: typeof courseInclude;
 }>;
+
+export type CourseFinishResult = {
+  course: CourseWithRelations;
+  completedEnrollments: Array<{ userId: string }>;
+};
 
 export class CoursesRepository {
   constructor(private readonly database: PrismaClient) {}
@@ -93,6 +100,74 @@ export class CoursesRepository {
       },
       include: courseInclude,
     });
+  }
+
+  finishCourse(id: string, trainerId: string): Promise<CourseFinishResult> {
+    return retrySerializableTransaction(() =>
+      this.database.$transaction(async (transaction) => {
+        const course = await transaction.course.findUnique({
+          where: { id },
+          include: courseInclude,
+        });
+
+        if (!course || course.trainerId !== trainerId) {
+          throw new AppError(404, "Course not found");
+        }
+
+        if (course.isFinished) {
+          return { course, completedEnrollments: [] };
+        }
+
+        const finishedCourse = await transaction.course.update({
+          where: { id },
+          data: { isFinished: true },
+          include: courseInclude,
+        });
+        const publishedLessons = await transaction.lesson.findMany({
+          where: { courseId: id, isPublished: true },
+          select: { id: true },
+        });
+
+        if (publishedLessons.length === 0) {
+          return { course: finishedCourse, completedEnrollments: [] };
+        }
+
+        const requiredLessonIds = new Set(publishedLessons.map(({ id: lessonId }) => lessonId));
+        const activeEnrollments = await transaction.enrollment.findMany({
+          where: { courseId: id, status: "ACTIVE" },
+          select: {
+            id: true,
+            userId: true,
+            progress: {
+              where: {
+                completedAt: { not: null },
+                lesson: { is: { isPublished: true } },
+              },
+              select: { lessonId: true },
+            },
+          },
+        });
+        const completedAt = new Date();
+        const completedEnrollments: Array<{ userId: string }> = [];
+
+        for (const enrollment of activeEnrollments) {
+          const completedLessonIds = new Set(enrollment.progress.map(({ lessonId }) => lessonId));
+          if (![...requiredLessonIds].every((lessonId) => completedLessonIds.has(lessonId))) {
+            continue;
+          }
+
+          const transition = await transaction.enrollment.updateMany({
+            where: { id: enrollment.id, status: "ACTIVE" },
+            data: { status: "COMPLETED", completedAt },
+          });
+          if (transition.count === 1) {
+            completedEnrollments.push({ userId: enrollment.userId });
+          }
+        }
+
+        return { course: finishedCourse, completedEnrollments };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
+    );
   }
 
   delete(id: string): Promise<CourseWithRelations> {
