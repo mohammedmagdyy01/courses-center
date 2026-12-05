@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const envModuleUrl = new URL("../src/config/env.ts", import.meta.url).href;
-const tsxLoaderUrl = new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url).href;
-const migrationPreflightUrl = new URL("../scripts/migration-preflight.mjs", import.meta.url);
+const envModuleUrl = new URL("../src/config/env.js", import.meta.url).href;
+const projectRootUrl = new URL("../../", import.meta.url);
+const migrationPreflightUrl = new URL("scripts/migration-preflight.mjs", projectRootUrl);
 const secretMarker = "synthetic-secret-marker";
 const migrationDatabaseUrl = "postgresql://test:test@127.0.0.1:5432/migration_test";
 const migrationDirectUrl = "postgresql://test:test@127.0.0.1:5432/migration_direct_test";
@@ -74,13 +74,7 @@ test("environment validation fails safely and applies only local development def
       secretLeak,
     }));
   `;
-  const child = spawnSync(process.execPath, [
-    "--import",
-    tsxLoaderUrl,
-    "--input-type=module",
-    "-e",
-    code,
-  ], {
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", code], {
     cwd: tmpdir(),
     encoding: "utf8",
     env: isolatedEnvironment({

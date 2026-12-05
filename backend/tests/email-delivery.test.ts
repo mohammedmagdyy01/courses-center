@@ -10,7 +10,7 @@ import {
 } from "../src/modules/auth/email.js";
 
 test("production configuration requires Resend and a non-default sender address", () => {
-  const envModuleUrl = new URL("../src/config/env.ts", import.meta.url).href;
+  const envModuleUrl = new URL("../src/config/env.js", import.meta.url).href;
   const bootstrap = `await import(${JSON.stringify(envModuleUrl)})`;
   const baseEnv = {
     ...process.env,
@@ -24,10 +24,9 @@ test("production configuration requires Resend and a non-default sender address"
     CLOUDINARY_API_KEY: "test-cloud-key",
     CLOUDINARY_API_SECRET: "test-cloud-secret",
   });
-  const missingEmailConfiguration = { ...baseEnv, EMAIL_FROM: "onboarding@resend.dev" };
+  const missingEmailConfiguration: NodeJS.ProcessEnv = { ...baseEnv, EMAIL_FROM: "onboarding@resend.dev" };
   delete missingEmailConfiguration.RESEND_API_KEY;
-  const tsxLoaderUrl = new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url).href;
-  const invalidConfiguration = spawnSync(process.execPath, ["--import", tsxLoaderUrl, "--input-type=module", "-e", bootstrap], {
+  const invalidConfiguration = spawnSync(process.execPath, ["--input-type=module", "-e", bootstrap], {
     cwd: tmpdir(),
     encoding: "utf8",
     env: missingEmailConfiguration,
@@ -38,7 +37,7 @@ test("production configuration requires Resend and a non-default sender address"
   assert.match(invalidOutput, /RESEND_API_KEY is required in production/);
   assert.match(invalidOutput, /EMAIL_FROM must use a verified sender address in production/);
 
-  const validConfiguration = spawnSync(process.execPath, ["--import", tsxLoaderUrl, "--input-type=module", "-e", bootstrap], {
+  const validConfiguration = spawnSync(process.execPath, ["--input-type=module", "-e", bootstrap], {
     cwd: tmpdir(),
     encoding: "utf8",
     env: { ...baseEnv, RESEND_API_KEY: "test-resend-key", EMAIL_FROM: "courses@example.com" },
