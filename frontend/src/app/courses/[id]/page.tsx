@@ -5,14 +5,18 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { enrollCourse, formatPrice, getCourseById } from "@/services/courses";
 import { getCurrentUser } from "@/services/auth";
+import { getEnrollments } from "@/services/enrollments";
 import { Course } from "@/types/course";
 import { PublicUser } from "@/types/auth";
+import { Enrollment } from "@/types/enrollment";
+import { Alert, Badge, Button, Card, LoadingState, PageContainer } from "@/components/ui";
 
 export default function CourseDetailsPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const [course, setCourse] = useState<Course | null>(null);
   const [user, setUser] = useState<PublicUser | null>(null);
+  const [existingEnrollment, setExistingEnrollment] = useState<Enrollment | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -25,6 +29,10 @@ export default function CourseDetailsPage() {
         const [data, currentUser] = await Promise.all([getCourseById(params.id), getCurrentUser()]);
         setCourse(data);
         setUser(currentUser);
+        if (currentUser.role === "USER") {
+          const enrollments = await getEnrollments();
+          setExistingEnrollment(enrollments.find((enrollment) => enrollment.courseId === data.id) ?? null);
+        }
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Failed to load course");
       } finally {
@@ -37,6 +45,15 @@ export default function CourseDetailsPage() {
 
   async function handleEnroll() {
     if (!params?.id) return;
+
+    if (existingEnrollment && existingEnrollment.status !== "CANCELLED") {
+      if (existingEnrollment.status === "PENDING_PAYMENT") {
+        router.push(`/payments/new/${existingEnrollment.id}`);
+      } else {
+        router.push("/my-courses");
+      }
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -51,100 +68,144 @@ export default function CourseDetailsPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-slate-100 px-4 py-10">
-        <div className="mx-auto max-w-4xl text-slate-600">Loading course...</div>
+      <main className="min-h-screen bg-background">
+        <PageContainer width="content">
+          <LoadingState label="Loading course..." className="min-h-[60vh]" />
+        </PageContainer>
       </main>
     );
   }
 
   if (error || !course) {
     return (
-      <main className="min-h-screen bg-slate-100 px-4 py-10">
-        <div className="mx-auto max-w-3xl rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
-          {error || "Course not found"}
-        </div>
+      <main className="min-h-screen bg-background">
+        <PageContainer width="content">
+          <Alert variant="error" title="Course unavailable">{error || "Course not found"}</Alert>
+        </PageContainer>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-100 px-4 py-10">
-      <div className="mx-auto max-w-5xl">
-        <div className="mb-6">
-          <Link href="/courses" className="text-sm font-medium text-cyan-700 hover:underline">
-            ← Back to courses
+    <main className="min-h-screen bg-background">
+      <PageContainer width="wide">
+        <div className="mb-5">
+          <Link
+            href="/courses"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:rounded-sm"
+          >
+            <span aria-hidden="true" className="rtl:rotate-180">←</span>
+            Back to courses
           </Link>
         </div>
 
-        <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="h-48 bg-gradient-to-br from-cyan-500 to-blue-600 p-8">
-            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-white">
-              {course.category.name}
-            </span>
-          </div>
-
-          <div className="grid gap-8 p-8 lg:grid-cols-[1.7fr_0.9fr]">
-            <div>
-              <div className="mb-4 flex items-center justify-between gap-4">
-                <h1 className="text-3xl font-bold text-slate-900">{course.title}</h1>
-                <span className="text-right text-2xl font-black text-cyan-700">
-                  {course.originalPrice && course.discountPercent > 0 && (
-                    <span className="mr-2 text-base font-medium text-slate-400 line-through">
-                      {formatPrice(course.originalPrice)}
-                    </span>
-                  )}
-                  {formatPrice(course.price)}
-                </span>
-              </div>
-
-              <p className="mb-6 text-slate-600">{course.description || "No description available yet."}</p>
-
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-                <p>
-                  <span className="font-semibold text-slate-800">Trainer:</span> {course.trainer.name}
-                </p>
-                <p className="mt-2">
-                  <span className="font-semibold text-slate-800">Email:</span> {course.trainer.email}
-                </p>
+        <article>
+          <header className="overflow-hidden rounded-dialog border border-border bg-surface shadow-card">
+            <div className="relative min-h-44 bg-surface-muted px-6 py-7 sm:min-h-56 sm:px-10 sm:py-9">
+              <div className="absolute inset-y-0 start-0 w-1.5 bg-primary" aria-hidden="true" />
+              <div className="flex flex-col items-start gap-5">
+                <Badge variant="primary">{course.category.name}</Badge>
+                <h1 className="max-w-4xl font-display text-h1 font-bold tracking-tight text-foreground">
+                  {course.title}
+                </h1>
               </div>
             </div>
+          </header>
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-              <p className="text-sm uppercase tracking-[0.2em] text-slate-500">Enrollment</p>
-              <p className="mt-4 text-3xl font-black text-slate-900">{formatPrice(course.price)}</p>
+          <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] xl:gap-8">
+            <section className="space-y-6">
+              <Card padding="lg">
+                <p className="text-label font-semibold text-primary">Course overview</p>
+                <p className="mt-3 text-base leading-7 text-text-secondary">
+                  {course.description || "No description available yet."}
+                </p>
+              </Card>
 
-              {user?.role === "USER" ? (
-                <button
+              <Card padding="lg">
+                <p className="text-label font-semibold text-primary">Your instructor</p>
+                <h2 className="mt-2 text-h3 font-semibold text-foreground">{course.trainer.name}</h2>
+                <p className="mt-1 break-words text-sm text-text-secondary">{course.trainer.email}</p>
+              </Card>
+            </section>
+
+            <Card padding="lg" className="lg:sticky lg:top-24">
+              <p className="text-label font-semibold text-primary">Enrollment</p>
+              <div className="mt-4">
+                {course.originalPrice && course.discountPercent > 0 ? (
+                  <>
+                    <Badge variant="accent">{course.discountPercent}% off</Badge>
+                    <p className="mt-3 text-sm text-text-secondary">
+                      <span className="sr-only">Original price: </span>
+                      <span className="line-through">{formatPrice(course.originalPrice)}</span>
+                    </p>
+                  </>
+                ) : null}
+                <p className="mt-1 text-3xl font-bold tracking-tight text-foreground">
+                  <span className="sr-only">Price: </span>
+                  {formatPrice(course.price)}
+                </p>
+              </div>
+
+              {user?.role === "USER" && existingEnrollment?.status === "PENDING_PAYMENT" ? (
+                existingEnrollment.payments[0]?.status === "PENDING" ? (
+                  <Alert variant="warning" title="Payment under review" className="mt-5">
+                    <p>You can submit another payment after the current attempt is reviewed.</p>
+                    <Link href="/my-courses" className="mt-2 inline-block font-semibold underline underline-offset-4">
+                      View my courses
+                    </Link>
+                  </Alert>
+                ) : (
+                  <Link
+                    href={`/payments/new/${existingEnrollment.id}`}
+                    className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-control bg-primary px-4 text-center text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    {existingEnrollment.payments[0]?.status === "REJECTED" ? "Retry Payment" : "Continue Payment"}
+                  </Link>
+                )
+              ) : user?.role === "USER" &&
+                (existingEnrollment?.status === "ACTIVE" || existingEnrollment?.status === "COMPLETED") ? (
+                <Link
+                  href="/my-courses"
+                  className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-control bg-primary px-4 text-center text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  {existingEnrollment.status === "ACTIVE" ? "Continue Learning" : "View My Courses"}
+                </Link>
+              ) : user?.role === "USER" ? (
+                <Button
                   type="button"
                   onClick={handleEnroll}
-                  disabled={submitting}
-                  className="mt-6 w-full rounded-xl bg-cyan-600 px-4 py-3 font-semibold text-white transition hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-70"
+                  loading={submitting}
+                  className="mt-5 w-full"
                 >
-                  {submitting ? "Enrolling..." : "Enroll now"}
-                </button>
+                  {submitting
+                    ? "Enrolling..."
+                    : existingEnrollment?.status === "CANCELLED"
+                      ? "Enroll again"
+                      : "Enroll now"}
+                </Button>
               ) : user?.role === "TRAINER" ? (
                 <Link
                   href={course.trainerId === user.id ? "/trainer/courses" : "/trainer/dashboard"}
-                  className="mt-6 block w-full rounded-xl bg-slate-900 px-4 py-3 text-center font-semibold text-white transition hover:bg-slate-700"
+                  className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-control bg-primary px-4 text-center text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   {course.trainerId === user.id ? "Manage your course" : "Open trainer dashboard"}
                 </Link>
               ) : (
                 <Link
                   href="/admin/dashboard"
-                  className="mt-6 block w-full rounded-xl bg-slate-900 px-4 py-3 text-center font-semibold text-white transition hover:bg-slate-700"
+                  className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-control bg-primary px-4 text-center text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   Open admin dashboard
                 </Link>
               )}
 
-              <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+              <p className="mt-4 border-t border-border pt-4 text-xs leading-5 text-text-secondary">
                 Includes access to lessons, progress tracking, and course updates.
-              </div>
-            </div>
+              </p>
+            </Card>
           </div>
         </article>
-      </div>
+      </PageContainer>
     </main>
   );
 }

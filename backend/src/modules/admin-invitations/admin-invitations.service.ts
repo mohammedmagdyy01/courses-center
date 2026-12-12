@@ -3,7 +3,7 @@ import { UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { env } from "../../config/env.js";
 import { hashPassword } from "../auth/password.js";
-import { sendAdminInvitationEmail } from "../auth/email.js";
+import { EmailService } from "../email/email.service.js";
 import { toPublicUser } from "../users/user.mapper.js";
 import type { AcceptAdminInvitationDto } from "./dto/accept-admin-invitation.dto.js";
 import type { CreateAdminInvitationDto } from "./dto/create-admin-invitation.dto.js";
@@ -12,7 +12,10 @@ import { AdminInvitationsRepository } from "./admin-invitations.repository.js";
 const invitationLifetimeMs = 24 * 60 * 60 * 1000;
 
 export class AdminInvitationsService {
-  constructor(private readonly repository: AdminInvitationsRepository) {}
+  constructor(
+    private readonly repository: AdminInvitationsRepository,
+    private readonly emailService: EmailService,
+  ) {}
 
   async invite(input: CreateAdminInvitationDto, invitedById: string) {
     const existingUser = await this.repository.findUserByEmail(input.email);
@@ -34,7 +37,7 @@ export class AdminInvitationsService {
     const invitationUrl = `${env.FRONTEND_URL}/accept-admin-invite?token=${token}`;
 
     try {
-      const delivery = await sendAdminInvitationEmail(input.email, invitationUrl);
+      const delivery = await this.emailService.sendAdminInvitationEmail(input.email, invitationUrl);
       console.info(JSON.stringify({
         level: "info",
         event: "admin_invitation_sent",

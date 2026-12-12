@@ -9,6 +9,7 @@ import type { CorsOptions } from "cors";
 import { UserRole, type User } from "@prisma/client";
 import type { Response } from "express";
 import type { AuthService } from "../src/modules/auth/auth.service.js";
+import type { EmailMessage, EmailProvider } from "../src/modules/email/email-provider.js";
 
 const testJwtSecret = "nest-auth-endpoints-test-secret-only-32-chars";
 const testUserId = "nest-auth-test-user";
@@ -27,6 +28,7 @@ const { APP_FILTER, NestFactory } = await import("@nestjs/core");
 const { env } = await import("../src/config/env.js");
 const { ACCESS_TOKEN_COOKIE, createAccessToken } = await import("../src/modules/auth/token.js");
 const { AuthModule } = await import("../src/modules/auth/auth.module.js");
+const { EMAIL_PROVIDER } = await import("../src/modules/email/email-provider.js");
 const { HttpExceptionFilter } = await import("../src/common/filters/http-exception.filter.js");
 const { PrismaService } = await import("../src/infrastructure/prisma/prisma.service.js");
 const { authRateLimit, passwordResetRateLimit } = await import("../src/common/middleware/rate-limit.js");
@@ -50,12 +52,6 @@ type ResetRecord = {
   createdAt: Date;
 };
 
-type EmailMessage = {
-  to: string[];
-  subject: string;
-  text: string;
-};
-
 let currentUser: User | null = null;
 let verificationRecord: VerificationRecord | null = null;
 let resetRecord: ResetRecord | null = null;
@@ -63,7 +59,6 @@ let emailMessages: EmailMessage[] = [];
 let emailResponseStatus = 200;
 let databaseFailure: Error | null = null;
 
-const originalFetch = globalThis.fetch;
 const originalEnvironment = {
   resendApiKey: env.RESEND_API_KEY,
   emailFrom: env.EMAIL_FROM,
@@ -80,6 +75,7 @@ function makeUser(overrides: Partial<User> = {}): User {
     role: UserRole.USER,
     isActive: true,
     mustChangePassword: false,
+    accessTokenVersion: 0,
     emailVerified: true,
     createdAt: now,
     updatedAt: now,
@@ -107,10 +103,25 @@ const fakeUserDelegate = {
     currentUser = makeUser(args.data);
     return currentUser;
   },
-  update: async (args: { where: { id: string }; data: Partial<User> }): Promise<User> => {
+  update: async (args: {
+    where: { id: string };
+    data: Partial<User> & { accessTokenVersion?: number | { increment: number } };
+  }): Promise<User> => {
     throwDatabaseFailure();
     if (!currentUser || currentUser.id !== args.where.id) throw new Error("Test user not found");
-    currentUser = { ...currentUser, ...args.data, updatedAt: new Date() };
+    const accessTokenVersionUpdate = args.data.accessTokenVersion as
+      | number
+      | { increment: number }
+      | undefined;
+    const accessTokenVersion = typeof accessTokenVersionUpdate === "object"
+      ? currentUser.accessTokenVersion + accessTokenVersionUpdate.increment
+      : accessTokenVersionUpdate ?? currentUser.accessTokenVersion;
+    currentUser = {
+      ...currentUser,
+      ...args.data,
+      accessTokenVersion,
+      updatedAt: new Date(),
+    } as User;
     return currentUser;
   },
 };
@@ -176,6 +187,21 @@ const fakeResetTokenDelegate = {
     resetRecord.usedAt = args.data.usedAt;
     return resetRecord;
   },
+  updateMany: async (args: {
+    where: { id: string; usedAt: null; expiresAt: { gt: Date } };
+    data: { usedAt: Date };
+  }): Promise<{ count: number }> => {
+    if (
+      !resetRecord ||
+      resetRecord.id !== args.where.id ||
+      resetRecord.usedAt !== null ||
+      resetRecord.expiresAt <= args.where.expiresAt.gt
+    ) {
+      return { count: 0 };
+    }
+    resetRecord.usedAt = args.data.usedAt;
+    return { count: 1 };
+  },
   deleteMany: async (args: { where: { userId: string } }): Promise<{ count: number }> => {
     if (resetRecord?.userId === args.where.userId) {
       resetRecord = null;
@@ -198,6 +224,7 @@ Module({
 })(NestAuthTestModule);
 
 const app = await NestFactory.create(NestAuthTestModule, { logger: false });
+const emailProvider = app.get<EmailProvider>(EMAIL_PROVIDER);
 const frontendOriginPolicy: NonNullable<CorsOptions["origin"]> = (requestOrigin, callback) => {
   if (!requestOrigin || requestOrigin === testFrontendOrigin) {
     callback(null, true);
@@ -220,6 +247,10 @@ for (const method of ["$connect", "$disconnect"]) {
 for (const [name, delegate] of Object.entries(fakeDelegates)) {
   Object.defineProperty(prisma, name, { configurable: true, value: delegate });
 }
+Object.defineProperty(prisma, "$transaction", {
+  configurable: true,
+  value: async (callback: (transaction: typeof prisma) => Promise<unknown>) => callback(prisma),
+});
 app.use(cookieParser());
 app.useGlobalPipes((await import("../src/common/validation/validation.pipe.js")).createGlobalValidationPipe());
 
@@ -227,10 +258,11 @@ let baseUrl = "";
 let client: ReturnType<typeof supertest>;
 
 before(async () => {
-  globalThis.fetch = async (_input, init) => {
-    const message = JSON.parse(String(init?.body)) as EmailMessage;
+  emailProvider.send = async (message) => {
     emailMessages.push(message);
-    return new Response(null, { status: emailResponseStatus });
+    if (emailResponseStatus < 200 || emailResponseStatus >= 300) {
+      throw new Error(`Email provider rejected ${message.type} email (${emailResponseStatus})`);
+    }
   };
   env.RESEND_API_KEY = "test-resend-key";
   env.EMAIL_FROM = "nest-auth-tests@example.test";
@@ -246,7 +278,6 @@ after(async () => {
   authRateLimit.resetKey(loopbackIp);
   passwordResetRateLimit.resetKey(loopbackIp);
   await app.close();
-  globalThis.fetch = originalFetch;
   env.RESEND_API_KEY = originalEnvironment.resendApiKey;
   env.EMAIL_FROM = originalEnvironment.emailFrom;
   env.FRONTEND_URL = originalEnvironment.frontendUrl;
@@ -364,8 +395,10 @@ test("registration email delivery failure preserves created account and verifica
     password: "StrongPass1!",
   });
 
-  assert.equal(response.status, 500);
-  assert.deepEqual(response.body, { message: "Internal server error" });
+  assert.equal(response.status, 502);
+  assert.deepEqual(response.body, {
+    message: "Account was created, but the verification email could not be sent. Request a new code.",
+  });
   assert.equal(currentUser?.email, "pending@example.test");
   assert.ok(verificationRecord);
 });
@@ -687,9 +720,10 @@ test("POST /logout requires authentication and clears the existing access cookie
   const unauthenticated = await postAuth("logout", {});
   assert.equal(unauthenticated.status, 401);
 
+  const oldToken = makeAccessToken(currentUser);
   const response = await client
     .post("/api/auth/logout")
-    .set("Authorization", `Bearer ${makeAccessToken(currentUser)}`)
+    .set("Authorization", `Bearer ${oldToken}`)
     .send({});
   assert.equal(response.status, 204);
   const clearedCookie = getCookieHeader(response);
@@ -698,6 +732,9 @@ test("POST /logout requires authentication and clears the existing access cookie
   assert.match(clearedCookie, /;\s*SameSite=Lax/i);
   assert.match(clearedCookie, /;\s*Expires=Thu, 01 Jan 1970 00:00:00 GMT/i);
   assert.doesNotMatch(clearedCookie, /;\s*Secure/i);
+  assert.equal(currentUser.accessTokenVersion, 1);
+  const revoked = await client.get("/api/auth/me").set("Authorization", `Bearer ${oldToken}`);
+  assert.equal(revoked.status, 401);
 });
 
 test("production login cookies retain the Secure attribute", async () => {

@@ -53,11 +53,18 @@ function createService(repositoryOverrides: Record<string, unknown> = {}) {
       calls.push({ method: "findById", args: [id] });
       return id === "trainer-a-course" ? course("trainer-a") : course("trainer-b");
     },
+    create: async (...args: unknown[]) => {
+      calls.push({ method: "create", args });
+      return course(
+        (args[0] as { trainerId: string }).trainerId,
+        (args[0] as { isPublished?: boolean }).isPublished,
+      );
+    },
     findCategoryById: async () => ({ id: "category-1" }),
     findTrainerById: async () => ({ id: "trainer-a" }),
     update: async (...args: unknown[]) => {
       calls.push({ method: "update", args });
-      return course("trainer-a");
+      return course("trainer-a", (args[1] as { isPublished?: boolean }).isPublished);
     },
     delete: async (...args: unknown[]) => {
       calls.push({ method: "delete", args });
@@ -67,10 +74,7 @@ function createService(repositoryOverrides: Record<string, unknown> = {}) {
   };
 
   return {
-    service: new CoursesService(
-      repository as unknown as CoursesRepository,
-      { create: async () => undefined } as never,
-    ),
+    service: new CoursesService(repository as unknown as CoursesRepository),
     calls,
   };
 }
@@ -209,5 +213,55 @@ test("Admin can update and delete courses owned by any Trainer", async () => {
     calls.filter(({ method }) => method === "update" || method === "delete")
       .map(({ method, args }) => [method, args[0]]),
     [["update", "trainer-b-course"], ["delete", "trainer-b-course"]],
+  );
+});
+
+test("Trainer cannot set course publication state during create or update", async () => {
+  const { service, calls } = createService();
+  const createInput = {
+    title: "Trainer course",
+    price: 20,
+    discountPercent: 0,
+    categoryId: "category-1",
+    isPublished: true,
+  };
+
+  for (const isPublished of [true, false]) {
+    await assert.rejects(
+      () => service.create(trainerA, { ...createInput, isPublished }),
+      (error: unknown) => error instanceof AppError &&
+        error.statusCode === 403 &&
+        error.message === "Only admins can change course publication status",
+    );
+    await assert.rejects(
+      () => service.update("trainer-a-course", trainerA, { isPublished }),
+      (error: unknown) => error instanceof AppError &&
+        error.statusCode === 403 &&
+        error.message === "Only admins can change course publication status",
+    );
+  }
+
+  assert.equal(calls.some(({ method }) => method === "create" || method === "update"), false);
+});
+
+test("Admin can publish and unpublish courses", async () => {
+  const { service, calls } = createService();
+  const createInput = {
+    title: "Admin course",
+    price: 20,
+    discountPercent: 0,
+    categoryId: "category-1",
+    trainerId: "trainer-a",
+  };
+
+  const created = await service.create(admin, { ...createInput, isPublished: true });
+  const unpublished = await service.update("trainer-b-course", admin, { isPublished: false });
+
+  assert.equal(created.isPublished, true);
+  assert.equal(unpublished.isPublished, false);
+  assert.deepEqual(
+    calls.filter(({ method }) => method === "create" || method === "update")
+      .map(({ method, args }) => [method, method === "create" ? (args[0] as { isPublished?: boolean }).isPublished : (args[1] as { isPublished?: boolean }).isPublished]),
+    [["create", true], ["update", false]],
   );
 });

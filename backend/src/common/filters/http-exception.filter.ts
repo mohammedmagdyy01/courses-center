@@ -44,7 +44,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       const message = this.getHttpExceptionMessage(exception);
 
       if (status >= 500) {
-        this.logUnexpectedError(request);
+        this.logUnexpectedError(exception, request);
         this.reply(response, { message: "Internal server error" }, status);
         return;
       }
@@ -61,7 +61,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    this.logUnexpectedError(request);
+    this.logUnexpectedError(exception, request);
     this.reply(response, { message: "Internal server error" }, 500);
   }
 
@@ -105,11 +105,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
     ));
   }
 
-  private logUnexpectedError(request: Request): void {
+  private logUnexpectedError(exception: unknown, request: Request): void {
     const suppliedRequestId = request.get("x-request-id");
     const requestId = suppliedRequestId && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(suppliedRequestId)
       ? suppliedRequestId
       : null;
+    const details = getErrorLogDetails(exception);
 
     console.error(JSON.stringify({
       level: "error",
@@ -118,10 +119,47 @@ export class HttpExceptionFilter implements ExceptionFilter {
       path: request.path,
       requestId,
       errorType: "UnhandledException",
+      exceptionName: redactSensitiveData(details.name),
+      errorMessage: redactSensitiveData(details.message),
+      ...(details.prismaCode ? { prismaCode: details.prismaCode } : {}),
+      stackTrace: details.stack ? redactSensitiveData(details.stack) : null,
     }));
   }
 
   private reply(response: unknown, body: Record<string, unknown>, status: number): void {
     this.adapterHost.httpAdapter.reply(response, body, status);
   }
+}
+
+function getErrorLogDetails(exception: unknown): { name: string; message: string; prismaCode?: string; stack?: string } {
+  const record = typeof exception === "object" && exception !== null
+    ? exception as { name?: unknown; message?: unknown; code?: unknown; stack?: unknown }
+    : undefined;
+  const name = typeof record?.name === "string"
+    ? record.name
+    : exception instanceof Error
+      ? exception.name
+      : "NonErrorThrown";
+  const message = typeof record?.message === "string"
+    ? record.message
+    : typeof exception === "string"
+      ? exception
+      : "An unexpected non-Error value was thrown";
+  const prismaCode = typeof record?.code === "string" && /^P\d{4}$/u.test(record.code)
+    ? record.code
+    : undefined;
+  const stack = typeof record?.stack === "string" ? record.stack : undefined;
+
+  return { name, message, prismaCode, stack };
+}
+
+function redactSensitiveData(value: string): string {
+  return value
+    .replace(/\b(authorization|cookie|set-cookie)\s*[:=][^\r\n]*/giu, "$1=[REDACTED]")
+    .replace(/(["']?\b(?:password(?:hash)?|passwd|secret(?:key)?|token|access[_-]?token|refresh[_-]?token|jwt|proof(?:url|publicid|token|fingerprint)?|paymentproof)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;)}]+)/giu, "$1[REDACTED]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/giu, "Bearer [REDACTED]")
+    .replace(/\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/gu, "[REDACTED_TOKEN]")
+    .replace(/\bdata:image\/[^;,\s]+;base64,[A-Za-z0-9+/=_-]+/giu, "[REDACTED_PROOF_CONTENT]")
+    .replace(/\b[A-Za-z0-9+/=_-]{128,}\b/gu, "[REDACTED_BINARY]")
+    .replace(/\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/[^\s/@]+:[^\s/@]+@/giu, "[REDACTED_DATABASE_CREDENTIALS]@");
 }

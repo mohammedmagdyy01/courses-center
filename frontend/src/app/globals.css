@@ -3,18 +3,78 @@
 :root {
   --background: #f7f8f4;
   --foreground: #152b23;
-  --card: #ffffff;
-  --border: #e0e8e1;
-  --brand: #17684f;
-  --brand-strong: #10513e;
-  --brand-warm: #d9825f;
+  --surface: #ffffff;
+  --surface-muted: #edf2ed;
+  --text-secondary: #4e6055;
+  --border: #dce5df;
+  --primary: #17684f;
+  --primary-hover: #10513e;
+  --primary-foreground: #ffffff;
+  --accent: #bd6545;
+  --accent-foreground: #ffffff;
+  --success: #257459;
+  --success-surface: #e8f4ee;
+  --warning: #8a5a00;
+  --warning-surface: #fff5df;
+  --error: #b42318;
+  --error-surface: #fef0ee;
+  --info: #1d5f86;
+  --info-surface: #eaf4fb;
+  --card: var(--surface);
+  --brand: var(--primary);
+  --brand-strong: var(--primary-hover);
+  --brand-warm: var(--accent);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-text-secondary: var(--text-secondary);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-error: var(--error);
+  --color-error-surface: var(--error-surface);
+  --color-info: var(--info);
+  --color-info-surface: var(--info-surface);
   --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --text-display: clamp(2.75rem, 5vw, 4.5rem);
+  --text-display--line-height: 1.05;
+  --text-h1: clamp(2.25rem, 4vw, 3rem);
+  --text-h1--line-height: 1.12;
+  --text-h2: clamp(1.75rem, 3vw, 2.25rem);
+  --text-h2--line-height: 1.2;
+  --text-h3: 1.25rem;
+  --text-h3--line-height: 1.35;
+  --text-body: 1rem;
+  --text-body--line-height: 1.6;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.5;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.4;
+  --spacing-page: 1.5rem;
+  --container-content: 72rem;
+  --container-wide: 90rem;
+  --container-narrow: 48rem;
+  --radius-control: 0.5rem;
+  --radius-card: 0.875rem;
+  --radius-dialog: 1rem;
+  --shadow-card: 0 1px 3px rgb(21 43 35 / 0.07);
+  --shadow-raised: 0 8px 24px rgb(21 43 35 / 0.1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 150ms;
+  --duration-normal: 200ms;
   --color-slate-50: #f7f9f6;
   --color-slate-100: #edf2ed;
   --color-slate-200: #dce5df;
@@ -82,7 +142,7 @@ textarea {
 }
 
 :focus-visible {
-  outline: 3px solid rgba(37, 116, 89, 0.55);
+  outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent);
   outline-offset: 3px;
 }
 

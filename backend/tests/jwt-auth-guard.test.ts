@@ -28,18 +28,19 @@ type MockDatabaseUser = {
   role: UserRole;
   isActive: boolean;
   mustChangePassword: boolean;
+  accessTokenVersion: number;
 };
 
 let databaseUser: MockDatabaseUser | null = null;
 let databaseFailure: Error | null = null;
 let requestedUserIds: string[] = [];
-let requestedSelections: Array<{ role: true; isActive: true; mustChangePassword: true }> = [];
+let requestedSelections: Array<{ role: true; isActive: true; mustChangePassword: true; accessTokenVersion: true }> = [];
 
 const prismaMock = {
   user: {
     findUnique: async (args: {
       where: { id: string };
-      select: { role: true; isActive: true; mustChangePassword: true };
+      select: { role: true; isActive: true; mustChangePassword: true; accessTokenVersion: true };
     }): Promise<MockDatabaseUser | null> => {
       requestedUserIds.push(args.where.id);
       requestedSelections.push(args.select);
@@ -98,7 +99,7 @@ async function getCurrentUser(headers?: Record<string, string>): Promise<Respons
 }
 
 beforeEach(() => {
-  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   databaseFailure = null;
   requestedUserIds = [];
   requestedSelections = [];
@@ -118,6 +119,7 @@ test("accepts a valid Bearer token and attaches the database-backed identity", a
     role: true,
     isActive: true,
     mustChangePassword: true,
+    accessTokenVersion: true,
   }]);
 });
 
@@ -161,7 +163,7 @@ test("rejects an expired token", async () => {
 });
 
 test("rejects inactive and deleted users", async () => {
-  databaseUser = { role: UserRole.USER, isActive: false, mustChangePassword: false };
+  databaseUser = { role: UserRole.USER, isActive: false, mustChangePassword: false, accessTokenVersion: 0 };
   const inactive = await getCurrentUser({ Authorization: `Bearer ${accessToken()}` });
   assert.equal(inactive.status, 401);
   assert.deepEqual(await inactive.json(), { message: "Invalid or expired access token" });
@@ -184,7 +186,7 @@ test("returns a sanitized 500 when the Prisma user lookup fails", async () => {
 });
 
 test("uses the current database role instead of the JWT role", async () => {
-  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: true };
+  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: true, accessTokenVersion: 0 };
   const response = await getCurrentUser({
     Authorization: `Bearer ${accessToken(UserRole.USER)}`,
   });
@@ -195,6 +197,20 @@ test("uses the current database role instead of the JWT role", async () => {
     role: UserRole.ADMIN,
     mustChangePassword: true,
   });
+});
+
+test("rejects a pre-invitation user session after role elevation increments the token version", async () => {
+  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false, accessTokenVersion: 1 };
+  const oldUserToken = createAccessToken({
+    sub: testUserId,
+    role: UserRole.USER,
+    tokenVersion: 0,
+  });
+
+  const response = await getCurrentUser({ Authorization: `Bearer ${oldUserToken}` });
+
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { message: "Invalid or expired access token" });
 });
 
 test("CurrentUser returns only the authenticated subject and database-backed identity fields", async () => {

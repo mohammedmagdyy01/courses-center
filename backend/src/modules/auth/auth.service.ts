@@ -12,10 +12,13 @@ import { createAccessToken } from "./token.js";
 import { PublicUser, toPublicUser } from "../users/user.mapper.js";
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { env } from "../../config/env.js";
-import { sendEmailVerificationCode, sendPasswordResetEmail } from "./email.js";
+import { EmailService } from "../email/email.service.js";
 
 export class AuthService {
-  constructor(private readonly repository: AuthRepository) {}
+  constructor(
+    private readonly repository: AuthRepository,
+    private readonly emailService: EmailService,
+  ) {}
 
   async register(input: RegisterDto) {
     const existingUser = await this.repository.findByEmail(input.email);
@@ -37,7 +40,16 @@ export class AuthService {
       codeHash: hashResetToken(code),
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
-    await sendEmailVerificationCode(user.email, code);
+    try {
+      await this.emailService.sendEmailVerificationCode(user.email, code);
+    } catch {
+      console.error(JSON.stringify({
+        level: "error",
+        event: "verification_email_delivery_failed",
+        emailType: "email_verification",
+      }));
+      throw new AppError(502, "Account was created, but the verification email could not be sent. Request a new code.");
+    }
     return { email: user.email };
   }
 
@@ -72,6 +84,30 @@ export class AuthService {
     return this.buildAuthResponse(verifiedUser);
   }
 
+  async resendEmailVerification(input: ForgotPasswordDto): Promise<void> {
+    const user = await this.repository.findByEmail(input.email);
+    if (!user?.isActive || user.emailVerified) {
+      return;
+    }
+
+    const code = String(randomInt(100000, 1000000));
+    await this.repository.replaceEmailVerificationCode({
+      userId: user.id,
+      codeHash: hashResetToken(code),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+    try {
+      await this.emailService.sendEmailVerificationCode(user.email, code);
+    } catch {
+      console.error(JSON.stringify({
+        level: "error",
+        event: "verification_email_resend_failed",
+        emailType: "email_verification",
+      }));
+      throw new AppError(502, "Verification email could not be sent. Please try again.");
+    }
+  }
+
   async getCurrentUser(userId: string): Promise<PublicUser> {
     const user = await this.repository.findById(userId);
 
@@ -97,40 +133,40 @@ export class AuthService {
     return toPublicUser(updatedUser);
   }
 
+  async logout(userId: string): Promise<void> {
+    await this.repository.incrementAccessTokenVersion(userId);
+  }
+
   async requestPasswordReset(input: ForgotPasswordDto) {
     const user = await this.repository.findByEmail(input.email);
     if (user?.isActive) {
       const token = randomBytes(32).toString("hex");
-      await this.repository.deletePasswordResetTokens(user.id);
-      await this.repository.createPasswordResetToken({
+      await this.repository.replacePasswordResetTokens({
         userId: user.id,
         tokenHash: hashResetToken(token),
         expiresAt: new Date(Date.now() + 30 * 60 * 1000),
       });
       const resetUrl = `${env.FRONTEND_URL}/reset-password?token=${token}`;
-      await sendPasswordResetEmail(user.email, resetUrl);
+      await this.emailService.sendPasswordResetEmail(user.email, resetUrl);
     }
   }
 
   async resetPassword(input: ResetPasswordDto): Promise<PublicUser> {
-    const resetToken = await this.repository.findPasswordResetToken(hashResetToken(input.token));
-    if (!resetToken || resetToken.usedAt || resetToken.expiresAt <= new Date() || !resetToken.user.isActive) {
-      throw new AppError(400, "This password reset link is invalid or expired");
-    }
-
-    const user = await this.repository.updatePassword(
-      resetToken.userId,
+    const user = await this.repository.consumePasswordResetToken(
+      hashResetToken(input.token),
       await hashPassword(input.newPassword),
     );
-    await this.repository.markPasswordResetTokenUsed(resetToken.id);
-    await this.repository.deletePasswordResetTokens(resetToken.userId);
     return toPublicUser(user);
   }
 
   private buildAuthResponse(user: User) {
     return {
       user: toPublicUser(user),
-      accessToken: createAccessToken({ sub: user.id, role: user.role }),
+      accessToken: createAccessToken({
+        sub: user.id,
+        role: user.role,
+        tokenVersion: user.accessTokenVersion,
+      }),
     };
   }
 }

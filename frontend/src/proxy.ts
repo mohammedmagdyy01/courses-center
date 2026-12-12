@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getApiBaseUrl } from "./lib/api-url";
 
 const publicPaths = new Set(["/", "/login", "/register", "/verify-email", "/forgot-password", "/reset-password", "/accept-admin-invite"]);
-const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
+const apiBaseUrl = getApiBaseUrl(process.env.NEXT_PUBLIC_API_URL, process.env.NODE_ENV);
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -9,7 +10,7 @@ export async function proxy(request: NextRequest) {
 
   const cookie = request.headers.get("cookie");
   const loginUrl = new URL("/login", request.url);
-  loginUrl.searchParams.set("next", pathname);
+  loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
 
   if (!request.cookies.has("accessToken") || !cookie) return NextResponse.redirect(loginUrl);
 

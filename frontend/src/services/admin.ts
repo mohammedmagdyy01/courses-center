@@ -1,7 +1,9 @@
 import { apiFetch } from "@/lib/api";
 import { Payment } from "@/types/payment";
 import { AdminCategory, AdminStats, AdminUser } from "@/types/admin";
+import { Course } from "@/types/course";
 import { formatEgp } from "@/lib/currency";
+import { getPlatformStats } from "@/services/stats";
 
 export function formatCurrency(value: number | string) {
   return formatEgp(value);
@@ -33,6 +35,14 @@ export async function updateAdminUser(
 
 export async function deleteAdminUser(userId: string): Promise<void> {
   await apiFetch(`/admin/${userId}`, { method: "DELETE" });
+}
+
+export async function updateAdminCoursePublication(courseId: string, isPublished: boolean): Promise<Course> {
+  const { course } = await apiFetch<{ course: Course }>(`/courses/${encodeURIComponent(courseId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ isPublished }),
+  });
+  return course;
 }
 
 export async function getAdminCategories(): Promise<AdminCategory[]> {
@@ -88,34 +98,16 @@ export async function refundAdminPayment(paymentId: string, payload: {
 }
 
 export async function getAdminStats(): Promise<AdminStats> {
-  try {
-    const [users, payments] = await Promise.all([
-      getAdminUsers({ pageSize: 100 }),
-      getAdminPayments({ pageSize: 100 }),
-    ]);
+  const [users, platformStats] = await Promise.all([
+    getAdminUsers({ pageSize: 1 }),
+    getPlatformStats(),
+  ]);
 
-    const totalUsers = users.users.length;
-    const totalTrainers = users.users.filter((user) => user.role === "TRAINER").length;
-    const totalStudents = users.users.filter((user) => user.role === "USER").length;
-    const totalRevenue = payments.payments
-      .filter((payment) => payment.status === "VERIFIED")
-      .reduce((sum, payment) => sum + Number(payment.platformAmount || 0), 0);
-    const pendingPayments = payments.payments.filter((payment) => payment.status === "PENDING").length;
-
-    return {
-      totalUsers,
-      totalTrainers,
-      totalStudents,
-      totalRevenue,
-      pendingPayments,
-    };
-  } catch {
-    return {
-      totalUsers: 0,
-      totalTrainers: 0,
-      totalStudents: 0,
-      totalRevenue: 0,
-      pendingPayments: 0,
-    };
-  }
+  return {
+    totalUsers: users.pagination.total,
+    activeTrainers: platformStats.trainers,
+    activeLearners: platformStats.learners,
+    totalRevenue: null,
+    pendingPayments: null,
+  };
 }

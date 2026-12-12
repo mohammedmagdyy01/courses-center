@@ -36,9 +36,9 @@ export interface TrainerPayment {
 
 export interface TrainerStats {
   totalCourses: number;
-  totalStudents: number;
-  totalRevenue: number;
-  pendingPayments: number;
+  totalStudents: number | null;
+  totalRevenue: number | null;
+  pendingPayments: number | null;
 }
 
 export interface TrainerLesson {

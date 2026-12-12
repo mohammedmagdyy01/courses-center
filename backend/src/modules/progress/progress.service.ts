@@ -13,7 +13,7 @@ export type ProgressActor = { sub: string; role: UserRole };
 export class ProgressService {
   constructor(
     private readonly repository: ProgressRepository,
-    private readonly notifications: NotificationsService,
+    _notifications: NotificationsService,
     private readonly videoStorage: VideoStorageService,
   ) {}
 
@@ -135,14 +135,7 @@ export class ProgressService {
       ? Math.round((result.completedCount / result.lessonCount) * 100)
       : 0;
 
-    if (result.newlyCompleted) {
-      await this.notifications.create({
-        userId: actor.sub,
-        type: "COURSE_COMPLETED",
-        title: "Course completed",
-        message: "You completed all lessons in this course.",
-      });
-    }
+    void result.newlyCompleted;
 
     return {
       progress: result.progress,

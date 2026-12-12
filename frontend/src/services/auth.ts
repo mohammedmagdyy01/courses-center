@@ -25,6 +25,13 @@ export async function verifyEmail(email: string, code: string) {
   return response;
 }
 
+export async function resendEmailVerification(email: string) {
+  return apiFetch<{ message: string }>("/auth/resend-verification", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
 export async function loginUser(payload: LoginPayload): Promise<{ user: PublicUser }> {
   const response = await apiFetch<{ user: PublicUser }>("/auth/login", {
     method: "POST",

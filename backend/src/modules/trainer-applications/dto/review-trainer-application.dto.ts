@@ -1,11 +1,16 @@
-import { Transform } from "class-transformer";
-import { IsIn, IsString, MaxLength, ValidateBy, ValidateIf } from "class-validator";
+import { Transform, Type } from "class-transformer";
+import { IsIn, IsInt, IsString, MaxLength, Min, ValidateBy, ValidateIf } from "class-validator";
 import type { ValidationArguments } from "class-validator";
 
 const invalidExplicitNull = Symbol("invalid-explicit-null");
 const reviewStatuses = ["APPROVED", "REJECTED"] as const;
 
 export class ReviewTrainerApplicationDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  expectedRevision!: number;
+
   @IsIn(reviewStatuses)
   @ValidateBy({
     name: "requiresReviewNoteWhenRejected",

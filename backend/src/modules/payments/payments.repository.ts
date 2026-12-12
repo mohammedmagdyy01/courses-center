@@ -1,4 +1,4 @@
-import { Prisma, PrismaClient } from "@prisma/client";
+import { NotificationType, Prisma, PrismaClient } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { retrySerializableTransaction } from "../../infrastructure/prisma/prisma-transaction-retry.js";
 
@@ -243,6 +243,7 @@ export class PaymentsRepository {
       where: trainerId ? { trainerId } : undefined,
       include: { trainer: { select: { id: true, name: true, email: true } }, payoutAccount: true, reviewedBy: { select: { id: true, name: true } }, resolvedBy: { select: { id: true, name: true } } },
       orderBy: { paidAt: "desc" },
+      take: 200,
     });
   }
 
@@ -280,6 +281,7 @@ export class PaymentsRepository {
   async create(data: {
     userId: string;
     proofTokenId: string;
+    proofFingerprint: string;
     enrollmentId: string;
     paymentAccountId?: string;
     platformPaymentAccountId: string;
@@ -323,7 +325,11 @@ export class PaymentsRepository {
           where: { proofTokenId: data.proofTokenId },
           select: { id: true },
         });
-        if (usedProofToken) {
+        const usedProofFingerprint = await transaction.payment.findUnique({
+          where: { proofFingerprint: data.proofFingerprint },
+          select: { id: true },
+        });
+        if (usedProofToken || usedProofFingerprint) {
           throw new AppError(409, "This payment proof has already been used");
         }
 
@@ -331,6 +337,7 @@ export class PaymentsRepository {
           data: {
             enrollmentId: data.enrollmentId,
             proofTokenId: data.proofTokenId,
+            proofFingerprint: data.proofFingerprint,
             paymentAccountId: data.paymentAccountId,
             platformPaymentAccountId: data.platformPaymentAccountId,
             platformAccountLabel: data.platformAccountLabel,
@@ -351,7 +358,10 @@ export class PaymentsRepository {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       }));
     } catch (error) {
-      if (isUniqueConstraintFor(error, "proofTokenId")) {
+      if (
+        isUniqueConstraintFor(error, "proofTokenId") ||
+        isUniqueConstraintFor(error, "proofFingerprint")
+      ) {
         throw new AppError(409, "This payment proof has already been used");
       }
       throw error;
@@ -364,7 +374,10 @@ export class PaymentsRepository {
     rejectionReason: string | null | undefined,
   ): Promise<PaymentWithRelations> {
     return this.database.$transaction(async (transaction) => {
-      const payment = await transaction.payment.findUnique({ where: { id }, select: { enrollmentId: true } });
+      const payment = await transaction.payment.findUnique({
+        where: { id },
+        select: { enrollmentId: true, enrollment: { select: { userId: true } } },
+      });
       if (!payment) throw new AppError(404, "Payment not found");
 
       const updated = await transaction.payment.updateMany({
@@ -383,6 +396,18 @@ export class PaymentsRepository {
           data: { status: "ACTIVE" },
         });
       }
+
+      await transaction.notification.create({
+        data: {
+          userId: payment.enrollment.userId,
+          type: status === "VERIFIED" ? NotificationType.PAYMENT_VERIFIED : NotificationType.PAYMENT_REJECTED,
+          title: status === "VERIFIED" ? "Payment verified" : "Payment rejected",
+          message:
+            status === "VERIFIED"
+              ? "Your payment was verified and your enrollment is now active."
+              : `Your payment was rejected: ${rejectionReason}`,
+        },
+      });
 
       return transaction.payment.findUniqueOrThrow({ where: { id }, include: paymentInclude });
     });

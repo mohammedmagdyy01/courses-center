@@ -61,6 +61,13 @@ export class AuthController {
     return { user: result.user };
   }
 
+  @Post("resend-verification")
+  @HttpCode(HttpStatus.OK)
+  async resendVerification(@Body() input: ForgotPasswordDto) {
+    await this.authService.resendEmailVerification(input);
+    return { message: "If the account exists and is awaiting verification, a new code has been sent" };
+  }
+
   @Post("forgot-password")
   @HttpCode(HttpStatus.OK)
   async forgotPassword(@Body() input: ForgotPasswordDto) {
@@ -96,7 +103,11 @@ export class AuthController {
   @Post("logout")
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(JwtAuthGuard)
-  logout(@Res({ passthrough: true }) response: Response): void {
+  async logout(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.authService.logout(currentUser.sub);
     response.clearCookie(ACCESS_TOKEN_COOKIE, accessTokenCookieOptions);
   }
 }

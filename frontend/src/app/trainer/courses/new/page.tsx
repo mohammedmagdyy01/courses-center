@@ -18,7 +18,6 @@ export default function NewCoursePage() {
     price: "",
     discountPercent: "0",
     categoryId: "",
-    isPublished: false,
   });
 
   useEffect(() => {
@@ -64,7 +63,6 @@ export default function NewCoursePage() {
         price: parseFloat(formData.price),
         discountPercent: Number(formData.discountPercent),
         categoryId: formData.categoryId,
-        isPublished: formData.isPublished,
       });
 
       router.push(`/trainer/courses/${course.id}/edit`);
@@ -185,19 +183,6 @@ export default function NewCoursePage() {
               />
             </div>
 
-            {/* Publish */}
-            <div className="flex items-center gap-3">
-              <input
-                id="publish"
-                type="checkbox"
-                checked={formData.isPublished}
-                onChange={(e) => setFormData({ ...formData, isPublished: e.target.checked })}
-                className="rounded border-slate-300"
-              />
-              <label htmlFor="publish" className="text-sm font-medium text-slate-900">
-                Publish immediately (visible to students)
-              </label>
-            </div>
           </div>
 
           {/* Buttons */}

@@ -28,6 +28,7 @@ type MockDatabaseUser = {
   role: UserRole;
   isActive: boolean;
   mustChangePassword: boolean;
+  accessTokenVersion: number;
 };
 
 let databaseUser: MockDatabaseUser | null = null;
@@ -141,7 +142,7 @@ after(async () => {
 });
 
 beforeEach(() => {
-  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   prismaLookups = 0;
 });
 
@@ -155,13 +156,13 @@ function getRoute(path: string, role?: UserRole): Promise<Response> {
 }
 
 test("allows ADMIN on an ADMIN-only route and denies USER", async () => {
-  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const admin = await getRoute("admin", UserRole.ADMIN);
   assert.equal(admin.status, 200);
   assert.deepEqual(await admin.json(), { route: "admin" });
   assert.equal(prismaLookups, 1);
 
-  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const user = await getRoute("admin", UserRole.USER);
   assert.equal(user.status, 403);
   assert.deepEqual(await user.json(), { message: "You do not have permission to perform this action" });
@@ -169,7 +170,7 @@ test("allows ADMIN on an ADMIN-only route and denies USER", async () => {
 });
 
 test("allows TRAINER on a TRAINER-only route", async () => {
-  databaseUser = { role: UserRole.TRAINER, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.TRAINER, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const response = await getRoute("trainer", UserRole.TRAINER);
 
   assert.equal(response.status, 200);
@@ -177,15 +178,15 @@ test("allows TRAINER on a TRAINER-only route", async () => {
 });
 
 test("supports multiple allowed roles", async () => {
-  databaseUser = { role: UserRole.TRAINER, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.TRAINER, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const trainer = await getRoute("admin-or-trainer", UserRole.TRAINER);
   assert.equal(trainer.status, 200);
 
-  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const admin = await getRoute("admin-or-trainer", UserRole.ADMIN);
   assert.equal(admin.status, 200);
 
-  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const user = await getRoute("admin-or-trainer", UserRole.USER);
   assert.equal(user.status, 403);
 });
@@ -207,7 +208,7 @@ test("returns Forbidden when role metadata exists but there is no authenticated 
 });
 
 test("denies invalid runtime role metadata", async () => {
-  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const response = await getRoute("invalid-role", UserRole.ADMIN);
 
   assert.equal(response.status, 403);
@@ -220,12 +221,12 @@ test("runs JwtAuthGuard before RolesGuard and performs only one database lookup"
   assert.equal(unauthenticated.status, 401);
   assert.equal(prismaLookups, 0);
 
-  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const denied = await getRoute("jwt-then-role", UserRole.USER);
   assert.equal(denied.status, 403);
   assert.equal(prismaLookups, 1);
 
-  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const allowed = await getRoute("jwt-then-role", UserRole.USER);
   assert.equal(allowed.status, 200);
   assert.deepEqual(await allowed.json(), { route: "jwt-then-role" });
@@ -238,7 +239,7 @@ test("runs JwtAuthGuard, PasswordChangeGuard, then RolesGuard with one database 
   assert.deepEqual(await unauthenticated.json(), { message: "Authentication is required" });
   assert.equal(prismaLookups, 0);
 
-  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: true };
+  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: true, accessTokenVersion: 0 };
   const passwordChangeRequired = await getRoute("jwt-password-then-role", UserRole.USER);
   assert.equal(passwordChangeRequired.status, 403);
   assert.deepEqual(await passwordChangeRequired.json(), {
@@ -246,7 +247,7 @@ test("runs JwtAuthGuard, PasswordChangeGuard, then RolesGuard with one database 
   });
   assert.equal(prismaLookups, 1);
 
-  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const roleDenied = await getRoute("jwt-password-then-role", UserRole.USER);
   assert.equal(roleDenied.status, 403);
   assert.deepEqual(await roleDenied.json(), {
@@ -254,7 +255,7 @@ test("runs JwtAuthGuard, PasswordChangeGuard, then RolesGuard with one database 
   });
   assert.equal(prismaLookups, 2);
 
-  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.ADMIN, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   const allowed = await getRoute("jwt-password-then-role", UserRole.USER);
   assert.equal(allowed.status, 200);
   assert.deepEqual(await allowed.json(), { route: "jwt-password-then-role" });

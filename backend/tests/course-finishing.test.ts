@@ -23,13 +23,16 @@ function createProgressRepositoryHarness(options: {
   const isolationLevels: unknown[] = [];
   let enrollmentState: {
     courseId: string;
+    userId: string;
     status: "ACTIVE" | "COMPLETED" | "CANCELLED";
     completedAt: Date | null;
   } = {
     courseId: "course-1",
+    userId: student.sub,
     status: options.enrollmentStatus ?? "ACTIVE",
     completedAt: options.completedAt ?? null,
   };
+  const notifications: unknown[] = [];
   const transaction = {
     lesson: {
       findFirst: async () => ({
@@ -51,6 +54,12 @@ function createProgressRepositoryHarness(options: {
       upsert: async () => ({ id: "progress-1", completedAt: new Date() }),
       count: async () => options.completedCount,
     },
+    notification: {
+      create: async (args: { data: unknown }) => {
+        notifications.push(args.data);
+        return args.data;
+      },
+    },
   };
   const database = {
     $transaction: async (
@@ -67,6 +76,7 @@ function createProgressRepositoryHarness(options: {
     calls,
     isolationLevels,
     getEnrollmentState: () => enrollmentState,
+    notifications,
   };
 }
 
@@ -107,22 +117,22 @@ test("progress completion notifies once when the finished course enrollment tran
     setProgress: (...args: Parameters<ProgressRepository["setProgress"]>) =>
       harness.repository.setProgress(...args),
   };
-  const notifications: unknown[] = [];
   const service = new ProgressService(
     repository as unknown as ProgressRepository,
-    { create: async (notification: unknown) => { notifications.push(notification); } } as never,
+    { create: async () => undefined } as never,
     { getSignedUrl: () => "" } as never,
   );
 
   await service.updateLessonProgress("lesson-2", student, { completed: true });
   await service.updateLessonProgress("lesson-2", student, { completed: true });
 
-  assert.equal(notifications.length, 1);
+  assert.equal(harness.notifications.length, 1);
 });
 
 function createFinishRepositoryHarness(options: {
   isFinished?: boolean;
   publishedLessonIds?: string[];
+  failNotification?: boolean;
   enrollments?: Array<{
     id: string;
     userId: string;
@@ -154,6 +164,8 @@ function createFinishRepositoryHarness(options: {
     status: enrollment.status ?? "ACTIVE",
     completedAt: enrollment.completedAt ?? null,
   }));
+  const notifications: Array<Record<string, unknown>> = [];
+  let shouldFailNotification = options.failNotification ?? false;
   const transaction = {
     course: {
       findUnique: async () => ({ ...course, category: {}, trainer: {} }),
@@ -187,6 +199,16 @@ function createFinishRepositoryHarness(options: {
         return { count: 1 };
       },
     },
+    notification: {
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        calls.push("notification.create");
+        if (shouldFailNotification) {
+          throw new Error("Synthetic notification persistence failure");
+        }
+        notifications.push(data);
+        return data;
+      },
+    },
   };
   const database = {
     $transaction: async (
@@ -194,7 +216,17 @@ function createFinishRepositoryHarness(options: {
       options?: { isolationLevel?: unknown },
     ) => {
       isolationLevels.push(options?.isolationLevel);
-      return callback(transaction);
+      const previousCourse = { ...course };
+      const previousEnrollments = enrollments.map((enrollment) => ({ ...enrollment }));
+      const previousNotificationCount = notifications.length;
+      try {
+        return await callback(transaction);
+      } catch (error) {
+        course = previousCourse;
+        enrollments.splice(0, enrollments.length, ...previousEnrollments);
+        notifications.splice(previousNotificationCount);
+        throw error;
+      }
     },
   };
 
@@ -204,6 +236,9 @@ function createFinishRepositoryHarness(options: {
     isolationLevels,
     transitionedEnrollmentIds,
     enrollments,
+    notifications,
+    getCourse: () => course,
+    setFailNotification: (fail: boolean) => { shouldFailNotification = fail; },
   };
 }
 
@@ -212,9 +247,14 @@ test("finishing completes only active enrollments with all published lessons com
 
   const result = await harness.repository.finishCourse("course-1", trainer.sub);
 
-  assert.equal(result.course.isFinished, true);
-  assert.deepEqual(result.completedEnrollments, [{ userId: "student-eligible" }]);
+  assert.equal(result.isFinished, true);
   assert.deepEqual(harness.transitionedEnrollmentIds, ["eligible"]);
+  assert.deepEqual(harness.notifications, [{
+    userId: "student-eligible",
+    type: "COURSE_COMPLETED",
+    title: "Course completed",
+    message: "You completed all lessons in this course.",
+  }]);
   assert.deepEqual(harness.isolationLevels, [Prisma.TransactionIsolationLevel.Serializable]);
 });
 
@@ -222,10 +262,11 @@ test("finishing an already finished course does not repeat enrollment transition
   const harness = createFinishRepositoryHarness({ isFinished: true });
 
   const result = await harness.repository.finishCourse("course-1", trainer.sub);
+  await harness.repository.finishCourse("course-1", trainer.sub);
 
-  assert.equal(result.course.isFinished, true);
-  assert.deepEqual(result.completedEnrollments, []);
+  assert.equal(result.isFinished, true);
   assert.deepEqual(harness.calls, []);
+  assert.deepEqual(harness.notifications, []);
 });
 
 test("finishing leaves already completed enrollment dates unchanged", async () => {
@@ -242,8 +283,9 @@ test("finishing leaves already completed enrollment dates unchanged", async () =
 
   const result = await harness.repository.finishCourse("course-1", trainer.sub);
 
-  assert.deepEqual(result.completedEnrollments, []);
+  assert.equal(result.isFinished, true);
   assert.deepEqual(harness.transitionedEnrollmentIds, []);
+  assert.deepEqual(harness.notifications, []);
   assert.equal(harness.enrollments[0].status, "COMPLETED");
   assert.equal(harness.enrollments[0].completedAt, completedAt);
 });
@@ -253,9 +295,9 @@ test("finishing a course with no published lessons completes no enrollments", as
 
   const result = await harness.repository.finishCourse("course-1", trainer.sub);
 
-  assert.equal(result.course.isFinished, true);
-  assert.deepEqual(result.completedEnrollments, []);
+  assert.equal(result.isFinished, true);
   assert.equal(harness.calls.includes("enrollment.updateMany"), false);
+  assert.deepEqual(harness.notifications, []);
 });
 
 test("only the owning Trainer can finish a course", async () => {
@@ -268,12 +310,11 @@ test("only the owning Trainer can finish a course", async () => {
     }),
     finishCourse: async (...args: unknown[]) => {
       finishCalls.push(args);
-      return { course: { id: "course-1", isFinished: true }, completedEnrollments: [] };
+      return { id: "course-1", isFinished: true };
     },
   };
   const service = new CoursesService(
     repository as unknown as CoursesRepository,
-    { create: async () => undefined } as never,
   );
 
   await assert.rejects(
@@ -290,10 +331,9 @@ test("Admin and students cannot finish a course through the service", async () =
       findById: async () => ({ id: "course-1", trainerId: trainer.sub }),
       finishCourse: async (...args: unknown[]) => {
         finishCalls.push(args);
-        return { course: { id: "course-1", isFinished: true }, completedEnrollments: [] };
+        return { id: "course-1", isFinished: true };
       },
     } as unknown as CoursesRepository,
-    { create: async () => undefined } as never,
   );
 
   for (const actor of [admin, student]) {
@@ -305,39 +345,24 @@ test("Admin and students cannot finish a course through the service", async () =
   assert.deepEqual(finishCalls, []);
 });
 
-test("repeated service finish calls notify only on the completion transition", async () => {
-  let isFinished = false;
-  const notifications: unknown[] = [];
-  const service = new CoursesService(
-    {
-      findById: async () => ({ id: "course-1", trainerId: trainer.sub, isPublished: true }),
-      finishCourse: async () => {
-        if (isFinished) {
-          return {
-            course: { id: "course-1", trainerId: trainer.sub, isFinished: true },
-            completedEnrollments: [],
-          };
-        }
-        isFinished = true;
-        return {
-          course: { id: "course-1", trainerId: trainer.sub, isFinished: true },
-          completedEnrollments: [{ userId: "student-1" }],
-        };
-      },
-    } as unknown as CoursesRepository,
-    { create: async (notification: unknown) => { notifications.push(notification); } } as never,
+test("finish notifications roll back with completion and are persisted once on retry", async () => {
+  const harness = createFinishRepositoryHarness({ failNotification: true });
+
+  await assert.rejects(
+    () => harness.repository.finishCourse("course-1", trainer.sub),
+    /Synthetic notification persistence failure/u,
   );
+  assert.equal(harness.getCourse().isFinished, false);
+  assert.equal(harness.enrollments[0].status, "ACTIVE");
+  assert.deepEqual(harness.notifications, []);
 
-  await service.finish("course-1", trainer);
-  await service.finish("course-1", trainer);
+  harness.setFailNotification(false);
+  await harness.repository.finishCourse("course-1", trainer.sub);
+  await harness.repository.finishCourse("course-1", trainer.sub);
 
-  assert.equal(notifications.length, 1);
-  assert.deepEqual(notifications[0], {
-    userId: "student-1",
-    type: "COURSE_COMPLETED",
-    title: "Course completed",
-    message: "You completed all lessons in this course.",
-  });
+  assert.equal(harness.getCourse().isFinished, true);
+  assert.equal(harness.enrollments[0].status, "COMPLETED");
+  assert.equal(harness.notifications.length, 1);
 });
 
 test("new lessons do not revoke a completed enrollment or replace its completion date", async () => {

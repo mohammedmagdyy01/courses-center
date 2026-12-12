@@ -233,7 +233,7 @@ export class PaymentsController {
   }
 
   @Patch(":id/review")
-  @Roles(UserRole.ADMIN, UserRole.TRAINER)
+  @Roles(UserRole.ADMIN)
   async review(
     @Param("id") id: string,
     @CurrentUser() actor: AuthenticatedUser,

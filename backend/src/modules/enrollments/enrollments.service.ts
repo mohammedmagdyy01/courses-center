@@ -7,10 +7,6 @@ import { NotificationsService } from "../notifications/notifications.service.js"
 
 export type EnrollmentActor = { sub: string; role: UserRole };
 
-type EnrollmentWithoutLessons = Omit<EnrollmentWithRelations, "course"> & {
-  course: Omit<EnrollmentWithRelations["course"], "lessons">;
-};
-
 type EnrollmentWithPublishedLessons = Omit<EnrollmentWithRelations, "course"> & {
   course: Omit<EnrollmentWithRelations["course"], "lessons"> & {
     lessons: Array<Omit<EnrollmentWithRelations["course"]["lessons"][number], "isPublished">>;
@@ -116,13 +112,17 @@ export class EnrollmentsService {
   private hideLockedContent(
     enrollment: EnrollmentWithRelations,
     actor: EnrollmentActor,
-  ): EnrollmentWithoutLessons | EnrollmentWithPublishedLessons {
+  ): EnrollmentWithPublishedLessons {
     const isUnlocked = enrollment.status === EnrollmentStatus.ACTIVE || enrollment.status === EnrollmentStatus.COMPLETED;
 
     if (actor.role === UserRole.USER && !isUnlocked) {
-      const { lessons, ...course } = enrollment.course;
-      void lessons;
-      return { ...enrollment, course };
+      return {
+        ...enrollment,
+        course: {
+          ...enrollment.course,
+          lessons: [],
+        },
+      };
     }
 
     return {

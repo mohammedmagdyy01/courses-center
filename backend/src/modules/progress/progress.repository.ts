@@ -1,4 +1,4 @@
-import { Prisma, PrismaClient, UserRole } from "@prisma/client";
+import { NotificationType, Prisma, PrismaClient, UserRole } from "@prisma/client";
 import { retrySerializableTransaction } from "../../infrastructure/prisma/prisma-transaction-retry.js";
 import { AppError } from "../../utils/app-error.js";
 
@@ -120,7 +120,7 @@ export class ProgressRepository {
 
         const enrollment = await transaction.enrollment.findUnique({
           where: { id: enrollmentId },
-          select: { courseId: true, status: true },
+          select: { courseId: true, status: true, userId: true },
         });
         if (
           !enrollment ||
@@ -164,6 +164,16 @@ export class ProgressRepository {
             data: { status: "COMPLETED", completedAt: new Date() },
           });
           newlyCompleted = transition.count === 1;
+          if (newlyCompleted) {
+            await transaction.notification.create({
+              data: {
+                userId: enrollment.userId,
+                type: NotificationType.COURSE_COMPLETED,
+                title: "Course completed",
+                message: "You completed all lessons in this course.",
+              },
+            });
+          }
         }
 
         return {

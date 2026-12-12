@@ -21,6 +21,13 @@ export async function getTrainerCourses(): Promise<TrainerCourse[]> {
   return courses;
 }
 
+async function getTrainerCourseCount(): Promise<number> {
+  const { pagination } = await apiFetch<{
+    pagination: { total: number };
+  }>("/courses?page=1&pageSize=1");
+  return pagination.total;
+}
+
 /**
  * Get single course by ID
  */
@@ -38,7 +45,6 @@ export async function createCourse(data: {
   price: number;
   discountPercent?: number;
   categoryId: string;
-  isPublished?: boolean;
 }): Promise<TrainerCourse> {
   const { course } = await apiFetch<{ course: TrainerCourse }>("/courses", {
     method: "POST",
@@ -58,7 +64,6 @@ export async function updateCourse(
     price?: number;
     discountPercent?: number;
     categoryId?: string;
-    isPublished?: boolean;
   }
 ) {
   const { course } = await apiFetch<{ course: TrainerCourse }>(`/courses/${courseId}`, {
@@ -173,31 +178,12 @@ export async function reviewPayment(
  * Calculate trainer stats
  */
 export async function getTrainerStats(): Promise<TrainerStats> {
-  try {
-    const courses = await getTrainerCourses();
-    const enrollments = await getTrainerEnrollments();
-    const payments = await getTrainerPayments();
-
-    const totalStudents = new Set(enrollments.map((e) => e.userId)).size;
-    const totalRevenue = payments
-      .filter((p) => p.status === "VERIFIED")
-      .reduce((sum, p) => sum + Number(p.trainerNetAmount || 0), 0);
-    const pendingPayments = payments.filter((p) => p.status === "PENDING").length;
-
-    return {
-      totalCourses: courses.length,
-      totalStudents,
-      totalRevenue,
-      pendingPayments,
-    };
-  } catch {
-    return {
-      totalCourses: 0,
-      totalStudents: 0,
-      totalRevenue: 0,
-      pendingPayments: 0,
-    };
-  }
+  return {
+    totalCourses: await getTrainerCourseCount(),
+    totalStudents: null,
+    totalRevenue: null,
+    pendingPayments: null,
+  };
 }
 
 /**

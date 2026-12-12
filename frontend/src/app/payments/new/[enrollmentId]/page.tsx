@@ -13,6 +13,7 @@ export default function PaymentSubmitPage() {
   const params = useParams<{ enrollmentId: string }>();
   const router = useRouter();
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  const [paymentUnderReview, setPaymentUnderReview] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +46,11 @@ export default function PaymentSubmitPage() {
         }
 
         setEnrollment(found);
+        if (found.payments[0]?.status === "PENDING") {
+          setPaymentUnderReview(true);
+          return;
+        }
+
         let paymentMethods: PaymentMethodOption[];
         try {
           paymentMethods = await getPaymentMethods(found.id);
@@ -115,6 +121,20 @@ export default function PaymentSubmitPage() {
       <main className="min-h-screen bg-slate-100 px-4 py-10">
         <div className="mx-auto max-w-3xl rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
           {error || "Enrollment not found"}
+        </div>
+      </main>
+    );
+  }
+
+  if (paymentUnderReview) {
+    return (
+      <main className="min-h-screen bg-slate-100 px-4 py-10">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-amber-200 bg-amber-50 p-6 text-amber-800">
+          <h1 className="text-xl font-bold">Payment under review</h1>
+          <p className="mt-2">Your current payment is being reviewed. You can submit another attempt if it is rejected.</p>
+          <Link href="/my-courses" className="mt-4 inline-block font-semibold underline">
+            Return to my courses
+          </Link>
         </div>
       </main>
     );

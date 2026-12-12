@@ -5,11 +5,14 @@ import { AuthModule } from "../auth/auth.module.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service.js";
 import { TrainerApplicationsController } from "./trainer-applications.controller.js";
+import { VideoStorageService } from "../../infrastructure/storage/video-storage.service.js";
+import { TrainerApplicationDemoCleanupWorker } from "./trainer-application-demo-cleanup.worker.js";
 
 @Module({
   imports: [PrismaModule, AuthModule],
   controllers: [TrainerApplicationsController],
   providers: [
+    VideoStorageService,
     {
       provide: TrainerApplicationsRepository,
       useFactory: (prismaService: PrismaService) => new TrainerApplicationsRepository(prismaService),
@@ -17,9 +20,11 @@ import { TrainerApplicationsController } from "./trainer-applications.controller
     },
     {
       provide: TrainerApplicationsService,
-      useFactory: (repository: TrainerApplicationsRepository) => new TrainerApplicationsService(repository),
-      inject: [TrainerApplicationsRepository],
+      useFactory: (repository: TrainerApplicationsRepository, videoStorage: VideoStorageService) =>
+        new TrainerApplicationsService(repository, videoStorage),
+      inject: [TrainerApplicationsRepository, VideoStorageService],
     },
+    TrainerApplicationDemoCleanupWorker,
   ],
 })
 export class TrainerApplicationsModule {}

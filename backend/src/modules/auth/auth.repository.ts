@@ -1,4 +1,6 @@
-import { PrismaClient, User } from "@prisma/client";
+import { Prisma, PrismaClient, User } from "@prisma/client";
+import { AppError } from "../../utils/app-error.js";
+import { retrySerializableTransaction } from "../../infrastructure/prisma/prisma-transaction-retry.js";
 
 export class AuthRepository {
   constructor(private readonly database: PrismaClient) {}
@@ -29,6 +31,19 @@ export class AuthRepository {
     return this.database.emailVerificationCode.create({ data });
   }
 
+  replaceEmailVerificationCode(data: { userId: string; codeHash: string; expiresAt: Date }) {
+    return this.database.$transaction(async (transaction) => {
+      await transaction.emailVerificationCode.deleteMany({ where: { userId: data.userId } });
+      return transaction.emailVerificationCode.create({
+        data: {
+          userId: data.userId,
+          codeHash: data.codeHash,
+          expiresAt: data.expiresAt,
+        },
+      });
+    });
+  }
+
   findEmailVerificationCode(userId: string) {
     return this.database.emailVerificationCode.findFirst({
       where: { userId, usedAt: null },
@@ -44,9 +59,26 @@ export class AuthRepository {
   }
 
   updatePassword(id: string, passwordHash: string): Promise<User> {
+    return retrySerializableTransaction(() =>
+      this.database.$transaction(async (transaction) => {
+        const user = await transaction.user.update({
+          where: { id },
+          data: {
+            passwordHash,
+            mustChangePassword: false,
+            accessTokenVersion: { increment: 1 },
+          },
+        });
+        await transaction.passwordResetToken.deleteMany({ where: { userId: id } });
+        return user;
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
+    );
+  }
+
+  incrementAccessTokenVersion(id: string) {
     return this.database.user.update({
       where: { id },
-      data: { passwordHash, mustChangePassword: false },
+      data: { accessTokenVersion: { increment: 1 } },
     });
   }
 
@@ -58,11 +90,66 @@ export class AuthRepository {
     return this.database.passwordResetToken.create({ data });
   }
 
+  replacePasswordResetTokens(data: { userId: string; tokenHash: string; expiresAt: Date }) {
+    return this.database.$transaction(async (transaction) => {
+      await transaction.passwordResetToken.deleteMany({ where: { userId: data.userId } });
+      return transaction.passwordResetToken.create({
+        data: {
+          userId: data.userId,
+          tokenHash: data.tokenHash,
+          expiresAt: data.expiresAt,
+        },
+      });
+    });
+  }
+
   findPasswordResetToken(tokenHash: string) {
     return this.database.passwordResetToken.findUnique({ where: { tokenHash }, include: { user: true } });
   }
 
   markPasswordResetTokenUsed(id: string) {
     return this.database.passwordResetToken.update({ where: { id }, data: { usedAt: new Date() } });
+  }
+
+  consumePasswordResetToken(tokenHash: string, passwordHash: string, now = new Date()) {
+    return retrySerializableTransaction(() =>
+      this.database.$transaction(async (transaction) => {
+        const resetToken = await transaction.passwordResetToken.findUnique({
+          where: { tokenHash },
+          include: { user: true },
+        });
+        if (
+          !resetToken ||
+          resetToken.usedAt ||
+          resetToken.expiresAt <= now ||
+          !resetToken.user.isActive
+        ) {
+          throw new AppError(400, "This password reset link is invalid or expired");
+        }
+
+        const consumed = await transaction.passwordResetToken.updateMany({
+          where: {
+            id: resetToken.id,
+            usedAt: null,
+            expiresAt: { gt: now },
+          },
+          data: { usedAt: now },
+        });
+        if (consumed.count !== 1) {
+          throw new AppError(400, "This password reset link is invalid or expired");
+        }
+
+        const user = await transaction.user.update({
+          where: { id: resetToken.userId },
+          data: {
+            passwordHash,
+            mustChangePassword: false,
+            accessTokenVersion: { increment: 1 },
+          },
+        });
+        await transaction.passwordResetToken.deleteMany({ where: { userId: resetToken.userId } });
+        return user;
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
+    );
   }
 }

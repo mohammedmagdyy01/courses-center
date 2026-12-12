@@ -8,9 +8,11 @@ import { RolesGuard } from "../../common/auth/roles.guard.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service.js";
 import { AuthController } from "./auth.controller.js";
+import { EmailModule } from "../email/email.module.js";
+import { EmailService } from "../email/email.service.js";
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, EmailModule],
   controllers: [AuthController],
   providers: [
     {
@@ -20,8 +22,9 @@ import { AuthController } from "./auth.controller.js";
     },
     {
       provide: AuthService,
-      useFactory: (repository: AuthRepository) => new AuthService(repository),
-      inject: [AuthRepository],
+      useFactory: (repository: AuthRepository, emailService: EmailService) =>
+        new AuthService(repository, emailService),
+      inject: [AuthRepository, EmailService],
     },
     JwtAuthGuard,
     PasswordChangeGuard,
@@ -41,6 +44,7 @@ export class AuthModule implements NestModule {
       .apply(passwordResetRateLimit)
       .forRoutes(
         { path: "api/auth/verify-email", method: RequestMethod.POST },
+        { path: "api/auth/resend-verification", method: RequestMethod.POST },
         { path: "api/auth/forgot-password", method: RequestMethod.POST },
         { path: "api/auth/reset-password", method: RequestMethod.POST },
       );

@@ -35,6 +35,26 @@ class ErrorContractProbeController {
   unexpected(): never {
     throw new Error("sensitive internal details");
   }
+
+  prismaError(): never {
+    const error = new Error(
+      [
+        "column Course.isFinished is missing",
+        "password=secret-value",
+        "authorization=Basic c2VjcmV0",
+        "cookie=session-cookie-value; refresh=second-cookie-value",
+        "jwt=eyJhbGci.eyJzdWI.secret",
+        "token=opaque-token-value",
+        "proofUrl=https://proof.example/private",
+        "data:image/png;base64,cHJvb2Y=",
+        "postgresql://db-user:db-password@db.example.test:5432/courses",
+        `proofBytes=${"A".repeat(128)}`,
+      ].join("\n"),
+    );
+    error.name = "PrismaClientKnownRequestError";
+    Object.assign(error, { code: "P2022" });
+    throw error;
+  }
 }
 
 Controller()(ErrorContractProbeController);
@@ -46,6 +66,7 @@ for (const [method, path] of [
   ["unauthorized", "unauthorized"],
   ["forbidden", "forbidden"],
   ["unexpected", "unexpected"],
+  ["prismaError", "prisma-error"],
 ] as const) {
   const descriptor = Object.getOwnPropertyDescriptor(ErrorContractProbeController.prototype, method);
   if (!descriptor) throw new Error(`Missing error probe method: ${method}`);
@@ -106,4 +127,39 @@ test("authorization and unexpected errors return JSON without internal details",
   assert.match(unexpected.headers["content-type"] ?? "", /^application\/json/i);
   assert.deepEqual(unexpected.body, { message: "Internal server error" });
   assert.doesNotMatch(unexpected.text, /sensitive internal details/);
+});
+
+test("unexpected errors log diagnostic details with secrets redacted and keep the generic response", async () => {
+  const requestId = "fa09b1c8-759a-4b4d-8fe1-38d9459ff752";
+  const originalConsoleError = console.error;
+  const logEntries: string[] = [];
+  console.error = (...values: unknown[]) => {
+    logEntries.push(values.map(String).join(" "));
+  };
+
+  let responseStatus = 0;
+  let responseBody: unknown;
+  try {
+    const response = await client.get("/prisma-error").set("x-request-id", requestId);
+    responseStatus = response.status;
+    responseBody = response.body;
+  } finally {
+    console.error = originalConsoleError;
+  }
+
+  assert.equal(responseStatus, 500);
+  assert.deepEqual(responseBody, { message: "Internal server error" });
+  assert.equal(logEntries.length, 1);
+  const log = JSON.parse(logEntries[0]) as Record<string, unknown>;
+  assert.equal(log.requestId, requestId);
+  assert.equal(log.method, "GET");
+  assert.equal(log.path, "/prisma-error");
+  assert.equal(log.exceptionName, "PrismaClientKnownRequestError");
+  assert.equal(log.prismaCode, "P2022");
+  assert.match(String(log.errorMessage), /Course\.isFinished/u);
+  assert.match(String(log.stackTrace), /prismaError/u);
+  assert.doesNotMatch(
+    JSON.stringify(log),
+    /secret-value|c2VjcmV0|session-cookie-value|second-cookie-value|eyJhbGci|opaque-token-value|proof\.example|cHJvb2Y=|db-password|A{128}/u,
+  );
 });

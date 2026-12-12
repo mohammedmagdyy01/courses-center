@@ -14,7 +14,11 @@ import type { RefundPaymentDto } from "./dto/refund-payment.dto.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { VideoStorageService } from "../../infrastructure/storage/video-storage.service.js";
 import { calculatePaymentSplit } from "./payment-split.js";
-import { createPaymentProofToken, readPaymentProofToken } from "./payment-proof.js";
+import {
+  createPaymentProofToken,
+  fingerprintPaymentProof,
+  readPaymentProofToken,
+} from "./payment-proof.js";
 import type { UploadedFile } from "../../utils/uploaded-file.js";
 
 export type PaymentActor = { sub: string; role: UserRole };
@@ -43,9 +47,12 @@ export class PaymentsService {
     const result = await this.repository.findMany(where, page, pageSize, search);
     return {
       ...result,
-      payments: result.payments.map((payment) => actor.role === UserRole.ADMIN
-        ? this.withSignedProofUrl(payment)
-        : { ...payment, proofUrl: null, proofPublicId: null }),
+      payments: result.payments.map((payment) => {
+        const safePayment = this.withoutProofFingerprint(payment);
+        return actor.role === UserRole.ADMIN
+          ? this.withSignedProofUrl(safePayment)
+          : { ...safePayment, proofUrl: null, proofPublicId: null };
+      }),
     };
   }
 
@@ -260,10 +267,16 @@ export class PaymentsService {
     if (!file.mimetype.startsWith("image/")) {
       throw new AppError(400, "Only image files are supported for payment proofs");
     }
+    const proofFingerprint = fingerprintPaymentProof(file.buffer);
     const uploadedProof = await this.videoStorage.uploadPaymentProof(file);
     return {
       proofUrl: uploadedProof.proofUrl,
-      proofToken: createPaymentProofToken(actor.sub, uploadedProof.proofUrl),
+      proofToken: createPaymentProofToken(
+        actor.sub,
+        uploadedProof.proofUrl,
+        proofFingerprint,
+        uploadedProof.proofId,
+      ),
     };
   }
 
@@ -274,9 +287,10 @@ export class PaymentsService {
       throw new AppError(404, "Payment not found");
     }
 
+    const safePayment = this.withoutProofFingerprint(payment);
     return actor.role === UserRole.ADMIN
-      ? this.withSignedProofUrl(payment)
-      : { ...payment, proofUrl: null, proofPublicId: null };
+      ? this.withSignedProofUrl(safePayment)
+      : { ...safePayment, proofUrl: null, proofPublicId: null };
   }
 
   async create(actor: PaymentActor, input: CreatePaymentDto) {
@@ -307,6 +321,7 @@ export class PaymentsService {
       const payment = await this.repository.create({
         userId: actor.sub,
         proofTokenId: proof.tokenId,
+        proofFingerprint: proof.proofFingerprint,
         enrollmentId: input.enrollmentId,
         platformPaymentAccountId: paymentAccount.id,
         platformAccountLabel: paymentAccount.label,
@@ -319,7 +334,7 @@ export class PaymentsService {
         method: input.method,
         transactionRef: input.transactionRef,
         proofUrl: proof.proofUrl,
-        proofPublicId: null,
+        proofPublicId: proof.proofPublicId,
       });
       return this.withSignedProofUrl(payment);
     } catch (error) {
@@ -351,15 +366,6 @@ export class PaymentsService {
     }
 
     const reviewedPayment = await this.repository.review(id, input.status, input.rejectionReason);
-    await this.notifications.create({
-      userId: reviewedPayment.enrollment.user.id,
-      type: input.status === "VERIFIED" ? "PAYMENT_VERIFIED" : "PAYMENT_REJECTED",
-      title: input.status === "VERIFIED" ? "Payment verified" : "Payment rejected",
-      message:
-        input.status === "VERIFIED"
-          ? "Your payment was verified and your enrollment is now active."
-          : `Your payment was rejected: ${input.rejectionReason}`,
-    });
     return this.withSignedProofUrl(reviewedPayment);
   }
 
@@ -423,12 +429,25 @@ export class PaymentsService {
     );
   }
 
-  private withSignedProofUrl<T extends { proofUrl: string | null; proofPublicId?: string | null }>(payment: T) {
+  private withoutProofFingerprint<T extends { proofFingerprint?: string | null }>(
+    payment: T,
+  ): Omit<T, "proofFingerprint"> {
+    const publicPayment = { ...payment };
+    delete publicPayment.proofFingerprint;
+    return publicPayment;
+  }
+
+  private withSignedProofUrl<T extends {
+    proofUrl: string | null;
+    proofPublicId?: string | null;
+    proofFingerprint?: string | null;
+  }>(payment: T) {
+    const safePayment = this.withoutProofFingerprint(payment);
     return {
-      ...payment,
-      proofUrl: payment.proofPublicId
-        ? this.videoStorage.getSignedUrl(payment.proofPublicId, "image")
-        : payment.proofUrl,
+      ...safePayment,
+      proofUrl: safePayment.proofPublicId
+        ? this.videoStorage.getSignedUrl(safePayment.proofPublicId, "image")
+        : safePayment.proofUrl,
     };
   }
 }

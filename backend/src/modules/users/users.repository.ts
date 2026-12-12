@@ -23,6 +23,7 @@ export class UsersRepository {
     return this.database.user.findMany({
       where: { role: UserRole.TRAINER },
       orderBy: { createdAt: "desc" },
+      take: 200,
     });
   }
 

@@ -16,6 +16,10 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## API configuration
+
+Set `NEXT_PUBLIC_API_URL` to the backend API base URL before building for production. Production builds require an HTTPS URL; local development defaults to `http://localhost:4000/api` when the variable is omitted. This public variable is embedded in the frontend bundle, so do not put credentials or secrets in it.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

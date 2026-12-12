@@ -66,60 +66,70 @@ export default function MyCoursesPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {enrollments.map((enrollment) => (
-              <div key={enrollment.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                  <div>
-                    <p className="text-sm uppercase tracking-[0.2em] text-slate-500">{enrollment.course.category.name}</p>
-                    <h2 className="mt-2 text-2xl font-bold text-slate-900">{enrollment.course.title}</h2>
-                    <p className="mt-1 text-sm text-slate-600">Trainer: {enrollment.course.trainer.name}</p>
-                    {(enrollment.status === "ACTIVE" || enrollment.status === "PENDING_PAYMENT") && (
-                      <div className="mt-4 space-y-2">
-                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">
-                          Lessons ({enrollment.course.lessons.length})
-                        </p>
-                        {enrollment.course.lessons.length === 0 ? (
-                          <p className="text-sm text-slate-500">No published lessons yet.</p>
-                        ) : (
-                          enrollment.course.lessons.map((lesson) => (
-                            <div key={lesson.id} className="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
-                              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-cyan-100 text-xs font-bold text-cyan-700">{lesson.position}</span>
-                              <span className="flex-1 text-slate-700">{lesson.title}</span>
-                              {enrollment.status === "ACTIVE" && lesson.contentUrl ? (
-                                <Link href={`/learn/${enrollment.id}/${lesson.id}`} className="font-semibold text-cyan-700 hover:text-cyan-800">Open lesson</Link>
-                              ) : enrollment.status !== "ACTIVE" ? (
-                                <span className="text-xs text-slate-400">Locked</span>
-                              ) : (
-                                <span className="text-xs text-slate-400">Video pending</span>
-                              )}
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    )}
-                  </div>
+            {enrollments.map((enrollment) => {
+              const latestPayment = enrollment.payments[0];
+              return (
+                <div key={enrollment.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                    <div>
+                      <p className="text-sm uppercase tracking-[0.2em] text-slate-500">{enrollment.course.category.name}</p>
+                      <h2 className="mt-2 text-2xl font-bold text-slate-900">{enrollment.course.title}</h2>
+                      <p className="mt-1 text-sm text-slate-600">Trainer: {enrollment.course.trainer.name}</p>
+                      {(enrollment.status === "ACTIVE" || enrollment.status === "PENDING_PAYMENT") && (
+                        <div className="mt-4 space-y-2">
+                          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">
+                            Lessons ({enrollment.course.lessons.length})
+                          </p>
+                          {enrollment.course.lessons.length === 0 ? (
+                            <p className="text-sm text-slate-500">No published lessons yet.</p>
+                          ) : (
+                            enrollment.course.lessons.map((lesson) => (
+                              <div key={lesson.id} className="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-cyan-100 text-xs font-bold text-cyan-700">{lesson.position}</span>
+                                <span className="flex-1 text-slate-700">{lesson.title}</span>
+                                {enrollment.status === "ACTIVE" && lesson.contentUrl ? (
+                                  <Link href={`/learn/${enrollment.id}/${lesson.id}`} className="font-semibold text-cyan-700 hover:text-cyan-800">Open lesson</Link>
+                                ) : enrollment.status !== "ACTIVE" ? (
+                                  <span className="text-xs text-slate-400">Locked</span>
+                                ) : (
+                                  <span className="text-xs text-slate-400">Video pending</span>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
 
-                  <div className="flex flex-col items-start gap-3 md:items-end">
-                    <span className="rounded-full bg-cyan-100 px-3 py-1 text-sm font-semibold text-cyan-700">
-                      {getEnrollmentStatusLabel(enrollment.status)}
-                    </span>
-
-                    {enrollment.status === "PENDING_PAYMENT" && enrollment.payments.length === 0 ? (
-                      <Link
-                        href={`/payments/new/${enrollment.id}`}
-                        className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700"
-                      >
-                        Submit payment
-                      </Link>
-                    ) : enrollment.status === "PENDING_PAYMENT" ? (
-                      <span className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700">
-                        Payment under review
+                    <div className="flex flex-col items-start gap-3 md:items-end">
+                      <span className="rounded-full bg-cyan-100 px-3 py-1 text-sm font-semibold text-cyan-700">
+                        {getEnrollmentStatusLabel(enrollment.status)}
                       </span>
-                    ) : null}
+
+                      {enrollment.status === "PENDING_PAYMENT" && latestPayment?.status === "PENDING" ? (
+                        <span className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700">
+                          Payment under review
+                        </span>
+                      ) : enrollment.status === "PENDING_PAYMENT" ? (
+                        <>
+                          {latestPayment?.status === "REJECTED" && (
+                            <p className="text-sm text-red-700">
+                              Your last payment was rejected. Submit a new payment to try again.
+                            </p>
+                          )}
+                          <Link
+                            href={`/payments/new/${enrollment.id}`}
+                            className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700"
+                          >
+                            {latestPayment?.status === "REJECTED" ? "Try payment again" : "Submit payment"}
+                          </Link>
+                        </>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

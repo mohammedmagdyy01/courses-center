@@ -7,6 +7,7 @@ export const ACCESS_TOKEN_COOKIE = "accessToken";
 export type AccessTokenPayload = {
   sub: string;
   role: UserRole;
+  tokenVersion?: number;
 };
 
 export function createAccessToken(payload: AccessTokenPayload): string {

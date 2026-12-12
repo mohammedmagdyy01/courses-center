@@ -6,7 +6,10 @@ import { AppError } from "../src/utils/app-error.js";
 import { retrySerializableTransaction } from "../src/infrastructure/prisma/prisma-transaction-retry.js";
 import { PaymentsRepository } from "../src/modules/payments/payments.repository.js";
 import { PaymentsService } from "../src/modules/payments/payments.service.js";
-import { createPaymentProofToken } from "../src/modules/payments/payment-proof.js";
+import {
+  createPaymentProofToken,
+  fingerprintPaymentProof,
+} from "../src/modules/payments/payment-proof.js";
 import { NotificationsService } from "../src/modules/notifications/notifications.service.js";
 import { VideoStorageService } from "../src/infrastructure/storage/video-storage.service.js";
 
@@ -191,8 +194,8 @@ function paymentCreationDatabase(options: {
   let transactionAttempts = 0;
   const isolationLevels: Array<Prisma.TransactionIsolationLevel | undefined> = [];
   const transactionReferences: string[] = [];
-  const consumedProofTokenIds = new Set<string>();
-  let stagedProofTokenIds: string[] = [];
+  const consumedProofKeys = new Set<string>();
+  let stagedProofKeys: string[] = [];
   const transaction = {
     enrollment: {
       findUnique: async () => ({
@@ -202,13 +205,16 @@ function paymentCreationDatabase(options: {
     },
     payment: {
       findFirst: async () => options.pending ? { id: "existing-payment" } : null,
-      findUnique: async ({ where }: { where: { proofTokenId?: string } }) =>
-        where.proofTokenId && consumedProofTokenIds.has(where.proofTokenId)
+      findUnique: async ({ where }: { where: { proofTokenId?: string; proofFingerprint?: string } }) =>
+        (where.proofTokenId ?? where.proofFingerprint) &&
+          consumedProofKeys.has(where.proofTokenId ?? where.proofFingerprint ?? "")
           ? { id: "existing-proof-payment" }
           : null,
-      create: async ({ data }: { data: { transactionRef: string; proofTokenId: string } }) => {
+      create: async ({ data }: {
+        data: { transactionRef: string; proofTokenId: string; proofFingerprint: string };
+      }) => {
         transactionReferences.push(data.transactionRef);
-        stagedProofTokenIds.push(data.proofTokenId);
+        stagedProofKeys.push(data.proofTokenId, data.proofFingerprint);
         return { id: "created-payment" };
       },
     },
@@ -238,10 +244,10 @@ function paymentCreationDatabase(options: {
     ) => {
       transactionAttempts += 1;
       isolationLevels.push(transactionOptions?.isolationLevel);
-      stagedProofTokenIds = [];
+      stagedProofKeys = [];
       const result = await callback(transaction);
       if (options.conflictEveryAttempt) throw prismaError("P2034");
-      stagedProofTokenIds.forEach((tokenId) => consumedProofTokenIds.add(tokenId));
+      stagedProofKeys.forEach((key) => consumedProofKeys.add(key));
       return result;
     },
   } as unknown as PrismaClient;
@@ -253,7 +259,11 @@ const paymentInput = {
   platformPaymentAccountId: "platform-account-test",
   method: "BANK_TRANSFER" as const,
   transactionRef: "PAYMENT-RETRY-TEST",
-  proofToken: createPaymentProofToken("user-test", "https://res.cloudinary.com/test/image/upload/proof.jpg"),
+  proofToken: createPaymentProofToken(
+    "user-test",
+    "https://res.cloudinary.com/test/image/upload/proof.jpg",
+    fingerprintPaymentProof(Buffer.from("retry test receipt")),
+  ),
 };
 
 test("payment creation maps exhausted P2034 retries to 503, not pending-payment conflict", async () => {

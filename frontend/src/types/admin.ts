@@ -15,10 +15,10 @@ export type AdminCategory = {
 
 export type AdminStats = {
   totalUsers: number;
-  totalTrainers: number;
-  totalStudents: number;
-  totalRevenue: number;
-  pendingPayments: number;
+  activeTrainers: number;
+  activeLearners: number;
+  totalRevenue: number | null;
+  pendingPayments: number | null;
 };
 
 export type AdminPayments = {

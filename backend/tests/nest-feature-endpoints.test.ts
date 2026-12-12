@@ -95,8 +95,9 @@ function createServiceMock(serviceName: string) {
         case "progress.listMyProgress": return [{ courseId: "course-1" }];
         case "progress.updateLessonProgress": return { progressPercentage: 50 };
         case "trainerApplications.getMine": return null;
+        case "trainerApplications.createDraft": return { id: "application-1", status: "DRAFT" };
         case "trainerApplications.submit": return { id: "application-1", status: "PENDING" };
-        case "trainerApplications.list": return [{ id: "application-1" }];
+        case "trainerApplications.list": return { applications: [{ id: "application-1" }], total: 45 };
         case "trainerApplications.review": return { id: args[0], status: (args[2] as { status: string }).status };
         case "adminInvitations.invite": return { email: (args[0] as { email: string }).email, delivery: "sent" };
         case "adminInvitations.accept": return publicUser;
@@ -128,7 +129,7 @@ function createServiceMock(serviceName: string) {
 
 const prismaMock = {
   user: {
-    findUnique: async () => ({ role: databaseRole, isActive: true, mustChangePassword: false }),
+    findUnique: async () => ({ role: databaseRole, isActive: true, mustChangePassword: false, accessTokenVersion: 0 }),
     count: async ({ where }: { where: { role: UserRole } }) => where.role === UserRole.ADMIN ? 0 : 1,
   },
   course: { count: async () => 1 },
@@ -493,6 +494,14 @@ test("Admin payment approval reaches the existing review workflow over HTTP", as
   assert.equal((input as { status: string }).status, "VERIFIED");
 });
 
+test("Trainer cannot reach the payment review workflow", async () => {
+  const response = await client.patch("/api/payments/payment-1/review")
+    .set("Authorization", auth(UserRole.TRAINER))
+    .send({ status: "REJECTED", rejectionReason: "Unclear receipt" });
+
+  assertForbiddenWithoutServiceCall(response, "payments.review");
+});
+
 test("Progress video upload uses the video field and returns the expected success status", async () => {
   const response = await client.post("/api/progress/lessons/lesson-1/video")
     .set("Authorization", auth(UserRole.ADMIN))
@@ -517,7 +526,19 @@ test("Stats, Trainer Applications, and Admin Invitations preserve endpoint resul
     .set("Authorization", auth(UserRole.USER))
     .send({ motivation: "I have spent several years supporting and teaching learners." });
   assert.equal(application.status, 201);
-  assert.deepEqual(application.body, { application: { id: "application-1", status: "PENDING" } });
+  assert.deepEqual(application.body, { application: { id: "application-1", status: "DRAFT" } });
+  assert.equal(serviceCalls["trainerApplications.createDraft"].length, 1);
+
+  serviceCalls = {};
+  const forbiddenList = await client.get("/api/trainer-applications")
+    .set("Authorization", auth(UserRole.USER));
+  assertForbiddenWithoutServiceCall(forbiddenList, "trainerApplications.list");
+
+  const paginatedList = await client.get("/api/trainer-applications?page=2&pageSize=20")
+    .set("Authorization", auth(UserRole.ADMIN));
+  assert.equal(paginatedList.status, 200);
+  assert.deepEqual(paginatedList.body.pagination, { page: 2, pageSize: 20, total: 45, totalPages: 3 });
+  assert.deepEqual(serviceCalls["trainerApplications.list"][0], [undefined, 2, 20]);
 
   const invalidStatus = await client.get("/api/trainer-applications?status=INVALID").set("Authorization", auth());
   assert.equal(invalidStatus.status, 400);

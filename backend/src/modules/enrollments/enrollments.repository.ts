@@ -1,11 +1,13 @@
 import { EnrollmentStatus, Prisma, PrismaClient, UserRole } from "@prisma/client";
+import { AppError } from "../../utils/app-error.js";
 
 const enrollmentInclude = {
   user: { select: { id: true, name: true, email: true } },
   payments: {
-    where: { status: "PENDING" },
+    where: { status: { in: ["PENDING", "REJECTED"] } },
     select: { id: true, status: true, createdAt: true },
     orderBy: { createdAt: "desc" },
+    take: 1,
   },
   course: {
     include: {
@@ -32,6 +34,7 @@ export class EnrollmentsRepository {
       where,
       include: enrollmentInclude,
       orderBy: { enrolledAt: "desc" },
+      take: 200,
     });
   }
 
@@ -83,6 +86,11 @@ export class EnrollmentsRepository {
     return this.database.enrollment.create({
       data: { userId, courseId, status: "PENDING_PAYMENT" },
       include: enrollmentInclude,
+    }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new AppError(409, "You are already enrolled in this course");
+      }
+      throw error;
     });
   }
 

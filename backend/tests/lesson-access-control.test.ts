@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { EnrollmentStatus, UserRole } from "@prisma/client";
+import { EnrollmentStatus, Prisma, UserRole } from "@prisma/client";
 import type { PrismaClient } from "@prisma/client";
 import { test } from "node:test";
 import { EnrollmentsRepository } from "../src/modules/enrollments/enrollments.repository.js";
@@ -213,14 +213,14 @@ function createEnrollmentService(repositoryOverride: Record<string, unknown> = {
   );
 }
 
-test("Inactive USER enrollment responses omit the lessons relation entirely", async () => {
+test("Pending USER enrollment responses include an empty lessons list without exposing lessons", async () => {
   const service = createEnrollmentService();
 
-  const [listed] = await service.list(student) as Array<{ course: Record<string, unknown> }>;
-  const detailed = await service.getById("enrollment-1", student) as { course: Record<string, unknown> };
+  const [listed] = await service.list(student) as Array<{ course: { lessons: Array<{ id: string }> } }>;
+  const detailed = await service.getById("enrollment-1", student) as { course: { lessons: Array<{ id: string }> } };
 
-  assert.equal("lessons" in listed.course, false);
-  assert.equal("lessons" in detailed.course, false);
+  assert.deepEqual(listed.course.lessons, []);
+  assert.deepEqual(detailed.course.lessons, []);
   assert.equal(JSON.stringify(listed).includes("draft-lesson"), false);
   assert.equal(JSON.stringify(detailed).includes("published-lesson"), false);
 });
@@ -394,7 +394,37 @@ test("Enrollment repository filters its included lessons to published content", 
   await repository.findById("enrollment-1");
 
   for (const query of queries) {
-    const include = (query as { include: { course: { include: { lessons: { where: unknown } } } } }).include;
+    const include = (query as {
+      include: {
+        course: { include: { lessons: { where: unknown } } };
+        payments: { where: unknown; orderBy: unknown; take: number };
+      };
+    }).include;
     assert.deepEqual(include.course.include.lessons.where, { isPublished: true });
+    assert.deepEqual(include.payments.where, { status: { in: ["PENDING", "REJECTED"] } });
+    assert.deepEqual(include.payments.orderBy, { createdAt: "desc" });
+    assert.equal(include.payments.take, 1);
   }
+});
+
+test("Enrollment repository maps concurrent duplicate creates to the existing 409 response", async () => {
+  const database = {
+    enrollment: {
+      create: async () => {
+        throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
+          code: "P2002",
+          clientVersion: "test",
+          meta: { target: ["userId", "courseId"] },
+        });
+      },
+    },
+  };
+  const repository = new EnrollmentsRepository(database as unknown as PrismaClient);
+
+  await assert.rejects(
+    () => repository.create(student.sub, "course-1"),
+    (error: unknown) => error instanceof AppError &&
+      error.statusCode === 409 &&
+      error.message === "You are already enrolled in this course",
+  );
 });

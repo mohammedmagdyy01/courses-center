@@ -24,6 +24,7 @@ const sectionItems: Record<"admin" | "trainer", NavigationItem[]> = {
   admin: [
     { href: "/admin/dashboard", label: "System Dashboard" },
     { href: "/admin/users", label: "Users" },
+    { href: "/admin/courses", label: "Course Publishing" },
     { href: "/admin/trainer-applications", label: "Trainer Applications" },
     { href: "/admin/categories", label: "Categories" },
     { href: "/admin/payments", label: "Payments" },

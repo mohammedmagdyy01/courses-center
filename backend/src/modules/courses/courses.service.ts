@@ -1,17 +1,13 @@
-import { NotificationType, UserRole } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error.js";
 import { CoursesRepository } from "./courses.repository.js";
-import { NotificationsService } from "../notifications/notifications.service.js";
 import type { CreateCourseDto } from "./dto/create-course.dto.js";
 import type { UpdateCourseDto } from "./dto/update-course.dto.js";
 
 export type CourseActor = { sub: string; role: UserRole };
 
 export class CoursesService {
-  constructor(
-    private readonly repository: CoursesRepository,
-    private readonly notifications: NotificationsService,
-  ) {}
+  constructor(private readonly repository: CoursesRepository) {}
 
   list(actor: CourseActor, page: number, pageSize: number, search: string) {
     const where = actor.role === UserRole.ADMIN
@@ -41,6 +37,10 @@ export class CoursesService {
   }
 
   async create(actor: CourseActor, input: CreateCourseDto) {
+    if (actor.role === UserRole.TRAINER && input.isPublished !== undefined) {
+      throw new AppError(403, "Only admins can change course publication status");
+    }
+
     const trainerId = actor.role === UserRole.TRAINER ? actor.sub : input.trainerId;
 
     if (!trainerId) {
@@ -67,6 +67,10 @@ export class CoursesService {
   async update(id: string, actor: CourseActor, input: UpdateCourseDto) {
     const course = await this.getById(id, actor, "You can only update your own courses");
 
+    if (actor.role === UserRole.TRAINER && input.isPublished !== undefined) {
+      throw new AppError(403, "Only admins can change course publication status");
+    }
+
     if (input.categoryId) {
       await this.ensureCategoryExists(input.categoryId);
     }
@@ -80,7 +84,7 @@ export class CoursesService {
 
     const pricing = input.price === undefined && input.discountPercent === undefined
       ? undefined
-      : getPricing(input.price ?? Number(course.originalPrice ?? course.price), input.discountPercent ?? course.discountPercent);
+      : getPricing(input.price ?? course.originalPrice ?? course.price, input.discountPercent ?? course.discountPercent);
 
     return this.repository.update(id, {
       title: input.title,
@@ -100,18 +104,7 @@ export class CoursesService {
     }
 
     await this.getById(id, actor, "You can only finish your own courses");
-    const result = await this.repository.finishCourse(id, actor.sub);
-
-    for (const enrollment of result.completedEnrollments) {
-      await this.notifications.create({
-        userId: enrollment.userId,
-        type: NotificationType.COURSE_COMPLETED,
-        title: "Course completed",
-        message: "You completed all lessons in this course.",
-      });
-    }
-
-    return result.course;
+    return this.repository.finishCourse(id, actor.sub);
   }
 
   async delete(id: string, actor: CourseActor) {
@@ -133,14 +126,18 @@ export class CoursesService {
   }
 }
 
-function getPricing(originalPrice: number, discountPercent: number) {
+function getPricing(originalPrice: number | Prisma.Decimal, discountPercent: number) {
   if (discountPercent > 50) {
     throw new AppError(400, "Discount cannot exceed 50%");
   }
 
-  const price = Number((originalPrice * (1 - discountPercent / 100)).toFixed(2));
+  const originalPriceDecimal = new Prisma.Decimal(originalPrice);
+  const price = originalPriceDecimal
+    .mul(100 - discountPercent)
+    .div(100)
+    .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
   return {
-    originalPrice: discountPercent > 0 ? originalPrice : null,
+    originalPrice: discountPercent > 0 ? originalPriceDecimal : null,
     price,
     discountPercent,
   };

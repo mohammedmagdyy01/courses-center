@@ -1,4 +1,6 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
+import { getApiBaseUrl } from "./api-url";
+
+const API_BASE_URL = getApiBaseUrl(process.env.NEXT_PUBLIC_API_URL, process.env.NODE_ENV);
 
 export async function apiFetch<T>(endpoint: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers ?? {});
@@ -29,4 +31,48 @@ export async function apiFetch<T>(endpoint: string, init: RequestInit = {}): Pro
   }
 
   return payload as T;
+}
+
+export function apiUpload<T>(
+  endpoint: string,
+  body: FormData,
+  onProgress: (progress: number) => void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `${API_BASE_URL}${endpoint}`);
+    request.withCredentials = true;
+    request.timeout = 5 * 60 * 1000;
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+    request.onerror = () => reject(new Error("Upload failed due to a network error"));
+    request.ontimeout = () => reject(new Error("Upload timed out; please try again"));
+    request.onload = () => {
+      const contentType = request.getResponseHeader("content-type") ?? "";
+      let payload: unknown;
+      try {
+        payload = contentType.includes("application/json") ? JSON.parse(request.responseText) : request.responseText;
+      } catch {
+        reject(new Error("The server returned an invalid upload response"));
+        return;
+      }
+
+      if (request.status < 200 || request.status >= 300) {
+        const message = typeof payload === "object" && payload && "message" in payload
+          ? String(payload.message)
+          : "Upload failed";
+        reject(new Error(message));
+        return;
+      }
+      if (typeof payload !== "object" || payload === null) {
+        reject(new Error("The server returned an invalid upload response"));
+        return;
+      }
+      resolve(payload as T);
+    };
+    request.send(body);
+  });
 }

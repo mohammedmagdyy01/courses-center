@@ -47,7 +47,7 @@ export type Enrollment = {
   user: EnrollmentUser;
   payments: Array<{
     id: string;
-    status: "PENDING";
+    status: "PENDING" | "REJECTED";
     createdAt: string;
   }>;
   course: EnrollmentCourse;

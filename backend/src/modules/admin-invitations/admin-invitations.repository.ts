@@ -56,6 +56,7 @@ export class AdminInvitationsRepository {
             isActive: true,
             emailVerified: true,
             mustChangePassword: false,
+            accessTokenVersion: { increment: 1 },
           },
         });
       } else {

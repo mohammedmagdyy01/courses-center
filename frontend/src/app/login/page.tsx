@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { AuthPageLayout } from "@/components/auth/auth-page-layout";
+import { Alert, Button, Card, Input, PageHeader } from "@/components/ui";
 import { loginUser } from "@/services/auth";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("test@example.com");
-  const [password, setPassword] = useState("StrongPass1!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -20,7 +22,13 @@ export default function LoginPage() {
 
     try {
       const response = await loginUser({ email, password });
-      router.push(response.user?.mustChangePassword ? "/change-password" : "/dashboard");
+      const requestedDestination = new URLSearchParams(window.location.search).get("next");
+      const returnDestination = getSafeReturnDestination(requestedDestination, window.location.origin);
+      router.push(
+        response.user?.mustChangePassword
+          ? "/change-password"
+          : returnDestination ?? "/dashboard",
+      );
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Login failed");
@@ -30,80 +38,96 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-xl shadow-slate-200/60">
-        <div className="mb-8 text-center">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-600">Courses Center</p>
-          <h1 className="mt-3 text-3xl font-bold text-slate-900">Welcome back</h1>
-        </div>
+    <AuthPageLayout>
+      <Card padding="none" className="p-6 sm:p-8 lg:p-10">
+        <PageHeader
+          eyebrow="Your learning space"
+          title="Welcome back"
+          description="Sign in to continue to your Courses Center account."
+          className="mb-7"
+        />
 
         <form className="space-y-5" onSubmit={handleSubmit}>
-          <div>
-            <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="email">
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-slate-900 outline-none transition focus:border-cyan-500 focus:bg-white"
-              placeholder="you@example.com"
-              required
-            />
-          </div>
+          <Input
+            id="email"
+            label="Email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="you@example.com"
+            required
+          />
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="password">
-              Password
-            </label>
             <div className="relative">
-              <input
+              <Input
                 id="password"
+                label="Password"
                 type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 pr-12 text-slate-900 outline-none transition focus:border-cyan-500 focus:bg-white"
-                placeholder="••••••••"
+                placeholder="Enter your password"
+                className="pe-20"
                 required
               />
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword((visible) => !visible)}
-                className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-lg text-slate-500 transition hover:text-slate-900"
+                className="absolute end-1 top-7 min-h-8 px-2 text-text-secondary hover:text-foreground"
               >
-                {showPassword ? "◉" : "◌"}
-              </button>
+                {showPassword ? "Hide" : "Show"}
+              </Button>
             </div>
           </div>
 
-          {error ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </div>
-          ) : null}
+          {error ? <Alert variant="error">{error}</Alert> : null}
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-70"
-          >
+          <div className="flex justify-end">
+            <Link
+              href="/forgot-password"
+              className="text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:rounded-sm"
+            >
+              Forgot password?
+            </Link>
+          </div>
+
+          <Button type="submit" loading={isSubmitting} className="w-full">
             {isSubmitting ? "Signing in..." : "Sign in"}
-          </button>
+          </Button>
         </form>
 
-        <Link href="/forgot-password" className="mt-4 block text-center text-sm font-semibold text-cyan-600 hover:text-cyan-700">
-          Forgot password?
-        </Link>
-
-        <p className="mt-6 text-center text-sm text-slate-600">
+        <p className="mt-7 border-t border-border pt-5 text-center text-sm text-text-secondary">
           Don&apos;t have an account?{" "}
-          <Link href="/register" className="font-semibold text-cyan-600 hover:text-cyan-700">
+          <Link href="/register" className="font-semibold text-primary underline-offset-4 hover:underline">
             Create one
           </Link>
         </p>
-      </div>
-    </main>
+      </Card>
+    </AuthPageLayout>
   );
+}
+
+function getSafeReturnDestination(destination: string | null, origin: string): string | null {
+  if (
+    !destination
+    || !destination.startsWith("/")
+    || destination.startsWith("//")
+    || /[\\\u0000-\u001f\u007f]/.test(destination)
+  ) {
+    return null;
+  }
+
+  try {
+    const url = new URL(destination, origin);
+    const authPaths = new Set(["/login", "/register", "/verify-email", "/forgot-password", "/reset-password"]);
+    if (url.origin !== origin || authPaths.has(url.pathname)) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
 }

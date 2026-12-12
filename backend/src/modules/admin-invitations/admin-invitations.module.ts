@@ -6,9 +6,11 @@ import { AuthModule } from "../auth/auth.module.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service.js";
 import { AdminInvitationsController } from "./admin-invitations.controller.js";
+import { EmailModule } from "../email/email.module.js";
+import { EmailService } from "../email/email.service.js";
 
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [PrismaModule, AuthModule, EmailModule],
   controllers: [AdminInvitationsController],
   providers: [
     {
@@ -18,8 +20,9 @@ import { AdminInvitationsController } from "./admin-invitations.controller.js";
     },
     {
       provide: AdminInvitationsService,
-      useFactory: (repository: AdminInvitationsRepository) => new AdminInvitationsService(repository),
-      inject: [AdminInvitationsRepository],
+      useFactory: (repository: AdminInvitationsRepository, emailService: EmailService) =>
+        new AdminInvitationsService(repository, emailService),
+      inject: [AdminInvitationsRepository, EmailService],
     },
   ],
 })

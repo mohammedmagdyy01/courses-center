@@ -22,6 +22,7 @@ model User {
   role                   UserRole                @default(USER)
   isActive               Boolean                 @default(true)
   mustChangePassword     Boolean                 @default(false)
+  accessTokenVersion     Int                     @default(0)
   emailVerified          Boolean                 @default(true)
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
@@ -200,28 +201,106 @@ enum TrainerPayoutStatus {
 }
 
 enum TrainerApplicationStatus {
+  DRAFT
   PENDING
   APPROVED
   REJECTED
 }
 
+enum TrainerApplicationDemoAssetStatus {
+  UPLOADING
+  ACTIVE
+  DELETE_PENDING
+  DELETED
+}
+
 model TrainerApplication {
-  id           String                   @id @default(cuid())
-  userId       String
-  motivation   String                   @db.Text
-  experience   String?                  @db.Text
-  status       TrainerApplicationStatus @default(PENDING)
-  reviewNote   String?                  @db.Text
-  createdAt    DateTime                 @default(now())
-  updatedAt    DateTime                 @updatedAt
-  reviewedAt   DateTime?
-  reviewedById String?
-  user         User                     @relation("TrainerApplicant", fields: [userId], references: [id], onDelete: Cascade)
-  reviewedBy   User?                    @relation("TrainerApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  id                             String                   @id @default(cuid())
+  userId                         String
+  motivation                     String                   @db.Text
+  experience                     String?                  @db.Text
+  professionalBio                String?                  @db.Text
+  linkedinUrl                    String?                  @db.VarChar(2048)
+  githubUrl                      String?                  @db.VarChar(2048)
+  websiteUrl                     String?                  @db.VarChar(2048)
+  teachingExperienceDuration     String?                  @db.VarChar(100)
+  teachingExperienceDescription  String?                  @db.Text
+  expertise                      String[]                 @default([])
+  status                         TrainerApplicationStatus @default(DRAFT)
+  revision                       Int                      @default(0)
+  reviewNote                     String?                  @db.Text
+  createdAt                      DateTime                 @default(now())
+  updatedAt                      DateTime                 @updatedAt
+  reviewedAt                     DateTime?
+  reviewedById                   String?
+  user                           User                     @relation("TrainerApplicant", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy                     User?                    @relation("TrainerApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  education                      TrainerApplicationEducation[]
+  workExperience                 TrainerApplicationWorkExperience[]
+  portfolio                      TrainerApplicationPortfolio[]
+  demoAssets                     TrainerApplicationDemoAsset[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([reviewedById])
+}
+
+model TrainerApplicationEducation {
+  id                 String            @id @default(cuid())
+  applicationId      String
+  institution        String            @db.VarChar(200)
+  degree             String            @db.VarChar(200)
+  fieldOfStudy       String?           @db.VarChar(200)
+  graduationYear     Int?
+  description        String?           @db.Text
+  sortOrder          Int               @default(0)
+  application        TrainerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, sortOrder])
+}
+
+model TrainerApplicationWorkExperience {
+  id                 String            @id @default(cuid())
+  applicationId      String
+  company            String            @db.VarChar(200)
+  position           String            @db.VarChar(200)
+  description        String?           @db.Text
+  startDate          DateTime          @db.Date
+  endDate            DateTime?         @db.Date
+  isCurrent          Boolean           @default(false)
+  sortOrder          Int               @default(0)
+  application        TrainerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, sortOrder])
+}
+
+model TrainerApplicationPortfolio {
+  id                 String            @id @default(cuid())
+  applicationId      String
+  title              String            @db.VarChar(200)
+  description        String?           @db.Text
+  projectUrl         String            @db.VarChar(2048)
+  sortOrder          Int               @default(0)
+  application        TrainerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, sortOrder])
+}
+
+model TrainerApplicationDemoAsset {
+  id                 String                              @id @default(cuid())
+  applicationId      String?
+  publicId           String                              @unique
+  status             TrainerApplicationDemoAssetStatus  @default(UPLOADING)
+  isCurrent          Boolean                             @default(false)
+  bytes              Int?
+  format             String?                             @db.VarChar(20)
+  durationSeconds    Float?
+  createdAt          DateTime                            @default(now())
+  updatedAt          DateTime                            @updatedAt
+  application        TrainerApplication?                 @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+
+  @@index([applicationId, isCurrent])
+  @@index([status, updatedAt])
 }
 
 model Payment {
@@ -240,6 +319,7 @@ model Payment {
   status                   PaymentStatus           @default(PENDING)
   transactionRef           String
   proofTokenId              String?                 @unique
+  proofFingerprint          String?                 @unique
   proofUrl                 String?
   proofPublicId            String?
   rejectionReason          String?
@@ -254,6 +334,7 @@ model Payment {
   @@unique([transactionRef])
   @@index([enrollmentId])
   @@index([status])
+  @@index([reviewedAt])
 }
 
 model PaymentRefund {

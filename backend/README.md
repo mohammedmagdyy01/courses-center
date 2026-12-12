@@ -38,20 +38,28 @@ npm run build
 ## Integration tests
 
 Integration tests cover login, enrollment, platform payment submission, admin verification, payout dispute/confirmation, full refund, and protected lesson access.
-They require a separate PostgreSQL database so production data is never modified:
+They are destructive: the flow creates and deletes fixture records and temporarily changes global platform settings. Provision a separate disposable PostgreSQL database on a local loopback host (for example, `localhost`) and apply the Prisma migrations to that database before running the test. Do not use production or shared Supabase credentials; the guard rejects hosted test targets, but a database name or URL cannot prove that a target is disposable.
+
+Local loopback URLs do not prove that the actual PostgreSQL server is local. SSH tunnels, TCP proxies, port forwarding, and similar mechanisms must never point to production or shared databases. Verify the actual destination before enabling destructive tests; the loopback-only restriction is defense in depth, not proof that a database is disposable.
+
+The test requires these explicit settings:
+
+- `ALLOW_DESTRUCTIVE_TEST_DATABASE=true`
+- `TEST_DATABASE_DISPOSABLE_CONFIRMATION=I_CONFIRM_THIS_DATABASE_IS_DISPOSABLE` after you have personally verified the target is disposable
+- `TEST_DATABASE_NAME`, matching a database name that clearly includes `test`
+- `TEST_DATABASE_URL` and `TEST_DIRECT_URL`, both pointing to the same local test database
+- `DATABASE_URL`, identifying the application's configured database so the guard can reject a matching target
+
+Keep the application's `DATABASE_URL` intact when running the integration test. Apply migrations in a separate shell session where Prisma's `DATABASE_URL` and `DIRECT_URL` are temporarily set to the disposable test database; close that session and run the test from a fresh shell with the normal application configuration. The test runner loads `backend/.env`. If any setting is missing, ambiguous, hosted, or points to the same database, the test fails before initializing Prisma.
+
+The integration test command requires `NODE_ENV` to be exactly `test`. In PowerShell, set it in the shell that runs the test:
 
 ```powershell
-$env:TEST_DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/courses_center_test?schema=public"
-$env:TEST_DIRECT_URL="postgresql://USER:PASSWORD@HOST:5432/courses_center_test?schema=public"
-$env:DATABASE_URL=$env:TEST_DATABASE_URL
-$env:DIRECT_URL=$env:TEST_DIRECT_URL
-npx prisma migrate deploy
-Remove-Item Env:DATABASE_URL
-Remove-Item Env:DIRECT_URL
+$env:NODE_ENV = "test"
 npm run test:integration:disposable-db
 ```
 
-The test runner loads `backend/.env` and reads `TEST_DATABASE_URL`. For migrations, temporarily map the test URLs to Prisma's `DATABASE_URL` and `DIRECT_URL`, then remove those overrides before running tests so the test safety check can compare against the normal app database URL. Never point the test variables at production or development. The integration test refuses an exact match between `TEST_DATABASE_URL` and `DATABASE_URL`.
+The isolated `npm test` runner sets `NODE_ENV=test` for its own child processes.
 
 Full refunds are manual in this MVP: an admin sends the refund outside the app first, then records the bank/payment reference and reason. The app atomically marks the payment `REFUNDED`, cancels course access, records the refund, and reverses the trainer's net earnings. If the trainer was already paid, the trainer balance can become negative and is deducted from later earnings. The cancelled enrollment can be reused for a later new purchase; lesson progress is reset while old payment/refund records remain in payment history.
 

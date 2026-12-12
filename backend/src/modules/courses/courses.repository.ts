@@ -1,4 +1,4 @@
-import { Prisma, PrismaClient, UserRole } from "@prisma/client";
+import { NotificationType, Prisma, PrismaClient, UserRole } from "@prisma/client";
 import { retrySerializableTransaction } from "../../infrastructure/prisma/prisma-transaction-retry.js";
 import { AppError } from "../../utils/app-error.js";
 
@@ -10,11 +10,6 @@ const courseInclude = {
 export type CourseWithRelations = Prisma.CourseGetPayload<{
   include: typeof courseInclude;
 }>;
-
-export type CourseFinishResult = {
-  course: CourseWithRelations;
-  completedEnrollments: Array<{ userId: string }>;
-};
 
 export class CoursesRepository {
   constructor(private readonly database: PrismaClient) {}
@@ -51,8 +46,8 @@ export class CoursesRepository {
   create(data: {
     title: string;
     description?: string | null;
-    originalPrice?: number | null;
-    price: number;
+    originalPrice?: Prisma.Decimal | null;
+    price: Prisma.Decimal;
     discountPercent?: number;
     categoryId: string;
     trainerId: string;
@@ -62,8 +57,8 @@ export class CoursesRepository {
       data: {
         title: data.title,
         description: data.description,
-        originalPrice: data.originalPrice === null || data.originalPrice === undefined ? undefined : new Prisma.Decimal(data.originalPrice),
-        price: new Prisma.Decimal(data.price),
+        originalPrice: data.originalPrice === null || data.originalPrice === undefined ? undefined : data.originalPrice,
+        price: data.price,
         discountPercent: data.discountPercent ?? 0,
         isPublished: data.isPublished,
         category: { connect: { id: data.categoryId } },
@@ -78,8 +73,8 @@ export class CoursesRepository {
     data: {
       title?: string;
       description?: string | null;
-      price?: number;
-      originalPrice?: number | null;
+      price?: Prisma.Decimal;
+      originalPrice?: Prisma.Decimal | null;
       discountPercent?: number;
       categoryId?: string;
       trainerId?: string;
@@ -92,8 +87,8 @@ export class CoursesRepository {
       where: { id },
       data: {
         ...fields,
-        ...(price !== undefined ? { price: new Prisma.Decimal(price) } : {}),
-        ...(originalPrice !== undefined ? { originalPrice: originalPrice === null ? null : new Prisma.Decimal(originalPrice) } : {}),
+        ...(price !== undefined ? { price } : {}),
+        ...(originalPrice !== undefined ? { originalPrice } : {}),
         ...(discountPercent !== undefined ? { discountPercent } : {}),
         ...(categoryId ? { category: { connect: { id: categoryId } } } : {}),
         ...(trainerId ? { trainer: { connect: { id: trainerId } } } : {}),
@@ -102,7 +97,7 @@ export class CoursesRepository {
     });
   }
 
-  finishCourse(id: string, trainerId: string): Promise<CourseFinishResult> {
+  finishCourse(id: string, trainerId: string): Promise<CourseWithRelations> {
     return retrySerializableTransaction(() =>
       this.database.$transaction(async (transaction) => {
         const course = await transaction.course.findUnique({
@@ -115,7 +110,7 @@ export class CoursesRepository {
         }
 
         if (course.isFinished) {
-          return { course, completedEnrollments: [] };
+          return course;
         }
 
         const finishedCourse = await transaction.course.update({
@@ -129,7 +124,7 @@ export class CoursesRepository {
         });
 
         if (publishedLessons.length === 0) {
-          return { course: finishedCourse, completedEnrollments: [] };
+          return finishedCourse;
         }
 
         const requiredLessonIds = new Set(publishedLessons.map(({ id: lessonId }) => lessonId));
@@ -148,8 +143,6 @@ export class CoursesRepository {
           },
         });
         const completedAt = new Date();
-        const completedEnrollments: Array<{ userId: string }> = [];
-
         for (const enrollment of activeEnrollments) {
           const completedLessonIds = new Set(enrollment.progress.map(({ lessonId }) => lessonId));
           if (![...requiredLessonIds].every((lessonId) => completedLessonIds.has(lessonId))) {
@@ -161,11 +154,18 @@ export class CoursesRepository {
             data: { status: "COMPLETED", completedAt },
           });
           if (transition.count === 1) {
-            completedEnrollments.push({ userId: enrollment.userId });
+            await transaction.notification.create({
+              data: {
+                userId: enrollment.userId,
+                type: NotificationType.COURSE_COMPLETED,
+                title: "Course completed",
+                message: "You completed all lessons in this course.",
+              },
+            });
           }
         }
 
-        return { course: finishedCourse, completedEnrollments };
+        return finishedCourse;
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
     );
   }

@@ -28,6 +28,7 @@ type MockDatabaseUser = {
   role: UserRole;
   isActive: boolean;
   mustChangePassword: boolean;
+  accessTokenVersion: number;
 };
 
 let databaseUser: MockDatabaseUser | null = null;
@@ -116,7 +117,7 @@ after(async () => {
 });
 
 beforeEach(() => {
-  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false };
+  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: false, accessTokenVersion: 0 };
   prismaLookups = 0;
   injectedIdentity = null;
 });
@@ -143,7 +144,7 @@ test("allows an authenticated user when mustChangePassword is false", async () =
 });
 
 test("forbids an authenticated user when mustChangePassword is true", async () => {
-  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: true };
+  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: true, accessTokenVersion: 0 };
   const response = await getRoute("protected");
 
   assert.equal(response.status, 403);
@@ -184,7 +185,7 @@ test("JwtAuthGuard runs first and PasswordChangeGuard does not make another Pris
   assert.deepEqual(await unauthenticated.json(), { message: "Authentication is required" });
   assert.equal(prismaLookups, 0);
 
-  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: true };
+  databaseUser = { role: UserRole.USER, isActive: true, mustChangePassword: true, accessTokenVersion: 0 };
   const restricted = await getRoute("protected");
   assert.equal(restricted.status, 403);
   assert.equal(prismaLookups, 1);

@@ -43,10 +43,13 @@ export class JwtAuthGuard implements CanActivate {
 
     const currentUser = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { role: true, isActive: true, mustChangePassword: true },
+      select: { role: true, isActive: true, mustChangePassword: true, accessTokenVersion: true },
     });
 
     if (!currentUser || !currentUser.isActive) {
+      throw new UnauthorizedException("Invalid or expired access token");
+    }
+    if ((payload.tokenVersion ?? 0) !== currentUser.accessTokenVersion) {
       throw new UnauthorizedException("Invalid or expired access token");
     }
 

@@ -14,6 +14,7 @@ import { PlatformPaymentAccountDto, UpdatePlatformPaymentAccountDto } from "../s
 import { TrainerPayoutDto } from "../src/modules/payments/dto/trainer-payout.dto.js";
 import { CreateTrainerApplicationDto } from "../src/modules/trainer-applications/dto/create-trainer-application.dto.js";
 import { ReviewTrainerApplicationDto } from "../src/modules/trainer-applications/dto/review-trainer-application.dto.js";
+import { TrainerApplicationProfileDto } from "../src/modules/trainer-applications/dto/trainer-application-profile.dto.js";
 import { UpdateEnrollmentDto } from "../src/modules/enrollments/dto/update-enrollment.dto.js";
 
 class EmailAddressProbe {
@@ -80,7 +81,12 @@ test("class DTOs preserve course defaults, nullable fields, and price precision"
   assert.ok(errorsFor(ReviewTrainerApplicationDto, { status: "PENDING" }).length > 0);
   assert.ok(errorsFor(ReviewTrainerApplicationDto, { status: "REJECTED" })
     .some((error) => error.constraints && "requiresReviewNoteWhenRejected" in error.constraints));
-  assert.equal(errorsFor(ReviewTrainerApplicationDto, { status: "APPROVED" }).length, 0);
+  assert.ok(errorsFor(ReviewTrainerApplicationDto, { status: "APPROVED", expectedRevision: 0 }).length === 0);
+  assert.equal(errorsFor(ReviewTrainerApplicationDto, {
+    status: "REJECTED",
+    reviewNote: "Please add more teaching detail.",
+    expectedRevision: 2,
+  }).length, 0);
 });
 
 test("DTOs preserve normalization and explicit empty-to-null transformation", () => {
@@ -99,15 +105,56 @@ test("DTOs preserve normalization and explicit empty-to-null transformation", ()
   });
   assert.equal(application.experience, null);
   assert.equal(validateSync(application).length, 0);
-  assert.ok(errorsFor(CreateTrainerApplicationDto, {
+  assert.equal(errorsFor(CreateTrainerApplicationDto, {
     motivation: "I have extensive experience helping people learn new skills.",
     experience: null,
-  }).some((error) => error.property === "experience"));
+  }).length, 0);
   assert.ok(errorsFor(RegisterDto, {
     name: "Learner",
     email: "learner@example.com",
     password: "weak",
   }).some((error) => error.property === "password"));
+});
+
+test("trainer profile DTO validates nested qualification entries and HTTPS links", () => {
+  const profile = plainToInstance(TrainerApplicationProfileDto, {
+    professionalBio: "  Experienced software developer and instructor.  ",
+    linkedinUrl: "https://linkedin.com/in/example",
+    expertise: [" TypeScript ", "Backend"],
+    education: [{
+      institution: "  Example University ",
+      degree: " BSc ",
+      graduationYear: "2020",
+    }],
+    workExperience: [{
+      company: "Example Co",
+      position: "Engineer",
+      startDate: "2020-01-01",
+      endDate: "2022-01-01",
+      isCurrent: false,
+    }],
+    portfolio: [{
+      title: "Project",
+      projectUrl: "https://example.com/project",
+    }],
+  });
+  assert.equal(profile.professionalBio, "Experienced software developer and instructor.");
+  assert.equal(profile.expertise?.[0], "TypeScript");
+  assert.equal(validateSync(profile).length, 0);
+
+  assert.ok(errorsFor(TrainerApplicationProfileDto, { education: null }).length > 0);
+  assert.ok(errorsFor(TrainerApplicationProfileDto, {
+    linkedinUrl: "http://linkedin.com/in/example",
+  }).length > 0);
+  assert.ok(errorsFor(TrainerApplicationProfileDto, {
+    workExperience: [{
+      company: "Example Co",
+      position: "Engineer",
+      startDate: "2022-01-01",
+      endDate: "2020-01-01",
+      isCurrent: false,
+    }],
+  }).length > 0);
 });
 
 test("payment DTOs preserve nullable proof, payment-proof rules, and monetary precision", () => {

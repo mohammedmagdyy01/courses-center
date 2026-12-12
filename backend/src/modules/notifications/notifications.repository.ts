@@ -7,6 +7,7 @@ export class NotificationsRepository {
     return this.database.notification.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
+      take: 100,
     });
   }
 

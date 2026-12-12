@@ -1,12 +1,45 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { getTrainerStats } from "@/services/trainer";
-import { TrainerStats } from "@/types/trainer";
+import { useEffect, useState } from "react";
+import { Alert, Badge, Card, LoadingState, PageContainer, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/services/auth";
-import { PublicUser } from "@/types/auth";
-import { formatEgp } from "@/lib/currency";
+import { getTrainerStats } from "@/services/trainer";
+import type { PublicUser } from "@/types/auth";
+import type { TrainerStats } from "@/types/trainer";
+
+const workspaceActions = [
+  {
+    href: "/trainer/courses",
+    eyebrow: "Manage",
+    title: "My Courses",
+    description: "Manage course details, pricing, and discounts.",
+  },
+  {
+    href: "/trainer/courses",
+    eyebrow: "Content",
+    title: "Manage Lessons",
+    description: "Select a course to manage its lessons and videos.",
+  },
+  {
+    href: "/trainer/enrollments",
+    eyebrow: "Students",
+    title: "Students & Enrollments",
+    description: "View students enrolled in your courses.",
+  },
+  {
+    href: "/trainer/payments",
+    eyebrow: "Payments",
+    title: "Payments & Payouts",
+    description: "View payment and payout information. Platform finance handles payment approval.",
+  },
+  {
+    href: "/trainer/payment-accounts",
+    eyebrow: "Setup",
+    title: "Payout Accounts",
+    description: "Manage the bank or wallet details used for payouts.",
+  },
+];
 
 export default function TrainerDashboard() {
   const [stats, setStats] = useState<TrainerStats | null>(null);
@@ -35,137 +68,109 @@ export default function TrainerDashboard() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-100 p-8">
-        <div className="mx-auto max-w-7xl">
-          <div className="animate-pulse space-y-8">
-            <div className="h-20 rounded-lg bg-slate-200"></div>
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-32 rounded-lg bg-slate-200"></div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+      <main className="min-h-[calc(100svh-4.25rem)] bg-background">
+        <PageContainer width="content">
+          <LoadingState label="Loading trainer workspace..." className="min-h-[60vh]" />
+        </PageContainer>
+      </main>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-100 p-8">
-        <div className="mx-auto max-w-7xl">
-          <div className="rounded-lg bg-red-50 p-6 text-red-600">
-            <p className="font-semibold">Error loading trainer dashboard</p>
-            <p className="text-sm">{error}</p>
-          </div>
-        </div>
-      </div>
+      <main className="min-h-[calc(100svh-4.25rem)] bg-background">
+        <PageContainer width="content">
+          <Alert variant="error" title="Trainer workspace could not be loaded">
+            {error}
+          </Alert>
+        </PageContainer>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 py-12 px-4">
-      <div className="mx-auto max-w-7xl">
-        {/* Header */}
-        <div className="mb-12 flex items-end justify-between">
-          <div>
-            <h1 className="text-4xl font-bold text-slate-900">Trainer Dashboard</h1>
-            <p className="mt-2 text-slate-600">Welcome back, {user?.name}</p>
-          </div>
-          <Link
-            href="/trainer/courses/new"
-            className="rounded-lg bg-cyan-600 px-6 py-3 font-semibold text-white hover:bg-cyan-700 transition"
-          >
-            + New Course
-          </Link>
-        </div>
+    <main className="min-h-[calc(100svh-4.25rem)] bg-background">
+      <PageContainer width="content">
+        <Card padding="lg" className="mb-8 border-s-primary border-s-4 shadow-card">
+          <PageHeader
+            eyebrow="Trainer Workspace"
+            title={`Welcome back, ${user?.name || "Trainer"}`}
+            description="Manage your courses, students, and payout information."
+            className="mb-0"
+            actions={
+              <>
+                <Link
+                  href="/trainer/courses/new"
+                  className="inline-flex min-h-11 items-center justify-center rounded-control bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  Create Course
+                </Link>
+                <Link
+                  href="/trainer/courses"
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-border bg-surface px-5 text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  My Courses
+                </Link>
+              </>
+            }
+          />
+        </Card>
 
-        {/* Stats Grid */}
-        <div className="mb-12 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-            <p className="text-sm uppercase tracking-widest text-cyan-600">Total</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900">{stats?.totalCourses}</p>
-            <p className="mt-1 text-xs text-slate-500">Courses created</p>
+        <section aria-labelledby="trainer-overview-title" className="mb-8">
+          <div className="mb-5 flex items-end justify-between">
+            <div>
+              <p className="text-label font-semibold text-primary">At a glance</p>
+              <h2 id="trainer-overview-title" className="mt-1 text-h2 font-semibold tracking-tight text-foreground">
+                Overview
+              </h2>
+            </div>
+            <Badge variant="neutral">Verified total</Badge>
           </div>
 
-          <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-            <p className="text-sm uppercase tracking-widest text-emerald-600">Students</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900">{stats?.totalStudents}</p>
-            <p className="mt-1 text-xs text-slate-500">Enrolled learners</p>
-          </div>
-
-          <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-            <p className="text-sm uppercase tracking-widest text-amber-600">Trainer earnings</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900">
-              {formatEgp(stats?.totalRevenue ?? 0)}
+          <Card padding="lg" className="flex min-h-40 flex-col justify-between border-s-4 border-s-primary sm:flex-row sm:items-end">
+            <div>
+              <p className="text-label font-semibold text-primary">Total Courses</p>
+              <p className="mt-3 font-display text-4xl font-bold tracking-tight text-foreground">
+                {stats?.totalCourses ?? "Unavailable"}
+              </p>
+            </div>
+            <p className="mt-4 max-w-md text-sm leading-6 text-text-secondary sm:mt-0 sm:text-end">
+              Courses in your Trainer workspace.
             </p>
-            <p className="mt-1 text-xs text-slate-500">Net share from verified payments</p>
+          </Card>
+        </section>
+
+        <section aria-labelledby="trainer-actions-title">
+          <div className="mb-5">
+            <p className="text-label font-semibold text-primary">Teaching tools</p>
+            <h2 id="trainer-actions-title" className="mt-1 text-h2 font-semibold tracking-tight text-foreground">
+              Workspace
+            </h2>
           </div>
 
-          <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-            <p className="text-sm uppercase tracking-widest text-rose-600">Pending</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900">{stats?.pendingPayments}</p>
-            <p className="mt-1 text-xs text-slate-500">Awaiting review</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            {workspaceActions.map((action) => (
+              <Link
+                key={action.title}
+                href={action.href}
+                className="group h-full rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Card
+                  padding="lg"
+                  className="h-full transition-colors duration-fast group-hover:border-primary/40 group-hover:shadow-raised"
+                >
+                  <Badge variant="neutral">{action.eyebrow}</Badge>
+                  <h3 className="mt-5 text-h3 font-semibold text-foreground">{action.title}</h3>
+                  <p className="mt-2 max-w-lg text-sm leading-6 text-text-secondary">{action.description}</p>
+                  <span className="mt-5 block text-sm font-semibold text-primary group-hover:underline group-hover:underline-offset-4">
+                    Open
+                  </span>
+                </Card>
+              </Link>
+            ))}
           </div>
-        </div>
-
-        {/* Action Grid */}
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-2">
-          <Link
-            href="/trainer/courses"
-            className="rounded-2xl border-2 border-transparent bg-white p-6 shadow-sm ring-1 ring-slate-200 transition hover:border-cyan-500 hover:shadow-md"
-          >
-            <p className="text-sm uppercase tracking-[0.2em] text-cyan-600">Manage</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">My Courses</p>
-            <p className="mt-1 text-xs text-slate-500">Create, edit, or delete</p>
-          </Link>
-
-          <Link
-            href="/trainer/courses"
-            className="rounded-2xl border-2 border-transparent bg-white p-6 shadow-sm ring-1 ring-slate-200 transition hover:border-sky-500 hover:shadow-md"
-          >
-            <p className="text-sm uppercase tracking-[0.2em] text-sky-600">Content</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">Upload Videos</p>
-            <p className="mt-1 text-xs text-slate-500">Manage lessons and Cloudinary videos</p>
-          </Link>
-
-          <Link
-            href="/trainer/enrollments"
-            className="rounded-2xl border-2 border-transparent bg-white p-6 shadow-sm ring-1 ring-slate-200 transition hover:border-emerald-500 hover:shadow-md"
-          >
-            <p className="text-sm uppercase tracking-[0.2em] text-emerald-600">Students</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">Enrollments</p>
-            <p className="mt-1 text-xs text-slate-500">View all enrolled students</p>
-          </Link>
-
-          <Link
-            href="/trainer/payments"
-            className="rounded-2xl border-2 border-transparent bg-white p-6 shadow-sm ring-1 ring-slate-200 transition hover:border-amber-500 hover:shadow-md"
-          >
-            <p className="text-sm uppercase tracking-[0.2em] text-amber-600">Payments</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">Review</p>
-            <p className="mt-1 text-xs text-slate-500">Approve or reject payments</p>
-          </Link>
-
-          <Link
-            href="/trainer/payment-accounts"
-            className="rounded-2xl border-2 border-transparent bg-white p-6 shadow-sm ring-1 ring-slate-200 transition hover:border-amber-500 hover:shadow-md"
-          >
-            <p className="text-sm uppercase tracking-[0.2em] text-amber-600">Setup</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">Payment Accounts</p>
-            <p className="mt-1 text-xs text-slate-500">Add your bank or wallet details</p>
-          </Link>
-
-          <Link
-            href="/dashboard"
-            className="rounded-2xl border-2 border-transparent bg-white p-6 shadow-sm ring-1 ring-slate-200 transition hover:border-violet-500 hover:shadow-md"
-          >
-            <p className="text-sm uppercase tracking-[0.2em] text-violet-600">Account</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">Settings</p>
-            <p className="mt-1 text-xs text-slate-500">Profile and preferences</p>
-          </Link>
-        </div>
-      </div>
-    </div>
+        </section>
+      </PageContainer>
+    </main>
   );
 }

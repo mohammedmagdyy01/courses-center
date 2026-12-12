@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { formatPrice, getCourseImage, getCourses, getCourseSummary } from "@/services/courses";
+import { formatPrice, getCourses, getCourseSummary } from "@/services/courses";
 import { Course } from "@/types/course";
 import { PaginationControls } from "@/components/pagination-controls";
+import { Alert, Badge, Button, Card, EmptyState, Input, LoadingState, PageContainer, PageHeader } from "@/components/ui";
 
 export default function CoursesPage() {
   const [courses, setCourses] = useState<Course[]>([]);
@@ -13,114 +14,160 @@ export default function CoursesPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
+    let isCurrentRequest = true;
+
     async function loadCourses() {
+      setLoading(true);
+      setError("");
+
       try {
         const data = await getCourses({ page, search });
+        if (!isCurrentRequest) return;
         setCourses(data.courses.filter((course) => course.isPublished));
         setTotalPages(data.pagination?.totalPages ?? 1);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Failed to load courses");
+        if (isCurrentRequest) {
+          setError(loadError instanceof Error ? loadError.message : "Failed to load courses");
+        }
       } finally {
-        setLoading(false);
+        if (isCurrentRequest) setLoading(false);
       }
     }
 
-    loadCourses();
-  }, [page, search]);
+    void loadCourses();
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [page, retryCount, search]);
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-slate-100 px-4 py-10">
-        <div className="mx-auto max-w-6xl">
-          <div className="text-slate-600">Loading courses...</div>
-        </div>
+      <main className="min-h-screen bg-background">
+        <PageContainer width="content">
+          <LoadingState label="Loading courses..." className="min-h-[60vh]" />
+        </PageContainer>
       </main>
     );
   }
 
   if (error) {
     return (
-      <main className="min-h-screen bg-slate-100 px-4 py-10">
-        <div className="mx-auto max-w-3xl rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
-          {error}
-        </div>
+      <main className="min-h-screen bg-background">
+        <PageContainer width="content">
+          <Alert variant="error" title="Courses could not be loaded">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p>{error}</p>
+              <Button type="button" variant="outline" onClick={() => setRetryCount((count) => count + 1)}>
+                Retry
+              </Button>
+            </div>
+          </Alert>
+        </PageContainer>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-100 px-4 py-10">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-8 flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.25em] text-cyan-600">Catalog</p>
-            <h1 className="mt-2 text-4xl font-bold text-slate-900">Explore courses</h1>
-          </div>
-          <Link
-            href="/dashboard"
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 font-medium text-slate-700 transition hover:bg-slate-50"
-          >
-            Dashboard
-          </Link>
-        </div>
+    <main className="min-h-screen bg-background">
+      <PageContainer width="content">
+        <PageHeader
+          eyebrow="Course catalog"
+          title="Explore courses"
+          description="Find a course that fits what you want to learn next."
+          actions={(
+            <Link
+              href="/dashboard"
+              className="inline-flex min-h-10 items-center justify-center rounded-control border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Dashboard
+            </Link>
+          )}
+        />
 
-        <form className="mb-6 flex gap-3" onSubmit={(event) => { event.preventDefault(); setPage(1); }}>
-          <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search courses..." className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-500" />
+        <form
+          className="mb-8"
+          role="search"
+          onSubmit={(event) => { event.preventDefault(); setPage(1); }}
+        >
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Input
+              type="search"
+              aria-label="Search courses"
+              placeholder="Search courses..."
+              value={search}
+              onChange={(event) => { setSearch(event.target.value); setPage(1); }}
+              className="min-h-12"
+            />
+            <Button type="submit" size="lg" className="shrink-0 sm:min-w-32">
+              Search
+            </Button>
+          </div>
         </form>
 
         {courses.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
-            No published courses yet.
-          </div>
+          <EmptyState
+            title="No published courses yet"
+            description={search ? "No courses match this search. Try another term." : "Check back soon for new learning opportunities."}
+          />
         ) : (
-          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-            {courses.map((course, index) => (
-              <article key={course.id} className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-                <div className={`h-36 bg-gradient-to-br ${getCourseImage(index)} p-5`}>
-                  <div className="flex h-full items-start justify-between">
-                    <span className="rounded-full bg-white/20 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-white">
-                      {course.category.name}
-                    </span>
-                    <span className="rounded-full bg-white/20 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-white">
-                      {course.isPublished ? "Live" : "Draft"}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-5">
-                  <div className="mb-3 flex items-start justify-between gap-3">
-                    <h2 className="text-xl font-bold text-slate-900">{course.title}</h2>
-                    <span className="whitespace-nowrap text-right text-lg font-bold text-cyan-700">
-                      {course.originalPrice && course.discountPercent > 0 && (
-                        <span className="mr-2 text-sm font-medium text-slate-400 line-through">
-                          {formatPrice(course.originalPrice)}
-                        </span>
-                      )}
-                      {formatPrice(course.price)}
-                    </span>
+          <div className="grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {courses.map((course) => (
+              <article key={course.id} className="h-full">
+                <Card padding="none" className="flex h-full flex-col overflow-hidden transition-shadow duration-fast hover:shadow-raised">
+                  <div className="relative aspect-[16/9] overflow-hidden bg-surface-muted p-5">
+                    <div className="absolute inset-y-0 start-0 w-1 bg-primary" aria-hidden="true" />
+                    <div className="relative flex h-full items-start justify-between gap-3">
+                      <Badge variant="primary">{course.category.name}</Badge>
+                      {course.originalPrice && course.discountPercent > 0 ? (
+                        <Badge variant="accent">{course.discountPercent}% off</Badge>
+                      ) : null}
+                    </div>
                   </div>
 
-                  <p className="mb-4 text-sm leading-6 text-slate-600">{getCourseSummary(course)}</p>
+                  <div className="flex flex-1 flex-col p-5 sm:p-6">
+                    <div className="flex flex-1 flex-col">
+                      <h2 className="min-h-14 line-clamp-2 text-h3 font-semibold leading-snug text-foreground">{course.title}</h2>
+                      <p className="mt-3 min-h-18 line-clamp-3 text-sm leading-6 text-text-secondary">
+                        {getCourseSummary(course)}
+                      </p>
+                      <p className="mt-4 text-sm text-text-secondary">
+                        <span className="font-medium text-foreground">Instructor</span>
+                        <span className="mx-2 text-border" aria-hidden="true">·</span>
+                        {course.trainer.name}
+                      </p>
+                    </div>
 
-                  <div className="mb-5 flex items-center justify-between text-xs text-slate-500">
-                    <span>Trainer: {course.trainer.name}</span>
+                    <div className="mt-5 flex flex-wrap items-end justify-between gap-3 border-t border-border pt-4">
+                      <div>
+                        {course.originalPrice && course.discountPercent > 0 ? (
+                          <p className="text-sm text-text-secondary">
+                            <span className="sr-only">Original price: </span>
+                            <span className="line-through">{formatPrice(course.originalPrice)}</span>
+                          </p>
+                        ) : null}
+                        <p className="text-lg font-bold text-primary">
+                          <span className="sr-only">Price: </span>
+                          {formatPrice(course.price)}
+                        </p>
+                      </div>
+                      <Link
+                        href={`/courses/${course.id}`}
+                        className="inline-flex min-h-10 items-center justify-center rounded-control bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        View course
+                      </Link>
+                    </div>
                   </div>
-
-                  <Link
-                    href={`/courses/${course.id}`}
-                    className="inline-flex rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700"
-                  >
-                    View details
-                  </Link>
-                </div>
+                </Card>
               </article>
             ))}
           </div>
         )}
         <PaginationControls page={page} totalPages={totalPages} onPageChange={setPage} />
-      </div>
+      </PageContainer>
     </main>
   );
 }
