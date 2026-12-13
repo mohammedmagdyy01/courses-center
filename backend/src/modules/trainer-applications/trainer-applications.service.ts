@@ -8,6 +8,7 @@ import type { CreateTrainerApplicationDto } from "./dto/create-trainer-applicati
 import type { ReviewTrainerApplicationDto } from "./dto/review-trainer-application.dto.js";
 import type { SubmitTrainerApplicationDto } from "./dto/submit-trainer-application.dto.js";
 import type { UpdateTrainerApplicationDto } from "./dto/update-trainer-application.dto.js";
+import { env } from "../../config/env.js";
 
 const trainerDemoMaxBytes = 100 * 1024 * 1024;
 const allowedDemoMimeTypes = new Set(["video/mp4", "video/quicktime", "video/webm"]);
@@ -19,6 +20,7 @@ export class TrainerApplicationsService {
   constructor(
     private readonly repository: TrainerApplicationsRepository,
     private readonly videoStorage: VideoStorageService,
+    private readonly requireEmailVerification: boolean = env.REQUIRE_EMAIL_VERIFICATION,
   ) {}
 
   async getMine(userId: string) {
@@ -90,6 +92,7 @@ export class TrainerApplicationsService {
       input.status,
       input.reviewNote ?? null,
       input.expectedRevision,
+      this.requireEmailVerification,
     );
     if (!updated) {
       throw new AppError(409, "Application changed while it was being reviewed; refresh and try again");
@@ -173,7 +176,9 @@ export class TrainerApplicationsService {
   private async ensureEligibleApplicant(userId: string): Promise<void> {
     const user = await this.repository.findApplicant(userId);
     if (!user || !user.isActive) throw new AppError(403, "An active account is required");
-    if (!user.emailVerified) throw new AppError(403, "Verify your email before applying");
+    if (this.requireEmailVerification && !user.emailVerified) {
+      throw new AppError(403, "Verify your email before applying");
+    }
     if (user.role !== UserRole.USER) throw new AppError(409, "Only student accounts can apply to become trainers");
   }
 

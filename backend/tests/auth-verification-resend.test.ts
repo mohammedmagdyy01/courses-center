@@ -6,6 +6,118 @@ import type { User } from "@prisma/client";
 import type { EmailMessage } from "../src/modules/email/email-provider.js";
 import { EmailService } from "../src/modules/email/email.service.js";
 import { AppError } from "../src/utils/app-error.js";
+import { hashPassword } from "../src/modules/auth/password.js";
+
+test("registration succeeds without verification when verification is disabled", async () => {
+  let createCalls = 0;
+  let codeCalls = 0;
+  let emailCalls = 0;
+  const repository = {
+    findByEmail: async () => null,
+    createUser: async (data: unknown) => {
+      createCalls += 1;
+      return {
+        id: "user-1",
+        email: "learner@example.test",
+        emailVerified: false,
+        ...(data as object),
+      } as User;
+    },
+    createEmailVerificationCode: async () => {
+      codeCalls += 1;
+    },
+  } as unknown as AuthRepository;
+  const emailService = new EmailService({
+    send: async () => {
+      emailCalls += 1;
+      throw new Error("should not send verification email");
+    },
+  });
+  const service = new AuthService(repository, emailService, false);
+
+  const result = await service.register({
+    name: "Learner",
+    email: "learner@example.test",
+    password: "DistinctPassword1!",
+  });
+
+  assert.equal(createCalls, 1);
+  assert.equal(codeCalls, 0);
+  assert.equal(emailCalls, 0);
+  assert.deepEqual(result, {
+    email: "learner@example.test",
+    emailVerificationRequired: false,
+  });
+});
+
+test("registration with verification enabled preserves code creation and delivery failure behavior", async () => {
+  let codeCalls = 0;
+  const repository = {
+    findByEmail: async () => null,
+    createUser: async () => ({
+      id: "user-1",
+      email: "learner@example.test",
+      emailVerified: false,
+    } as User),
+    createEmailVerificationCode: async () => {
+      codeCalls += 1;
+    },
+  } as unknown as AuthRepository;
+  const emailService = new EmailService({
+    send: async () => {
+      throw new Error("provider unavailable");
+    },
+  });
+  const service = new AuthService(repository, emailService, true);
+
+  await assert.rejects(
+    service.register({
+      name: "Learner",
+      email: "learner@example.test",
+      password: "DistinctPassword1!",
+    }),
+    (error: unknown) => error instanceof AppError &&
+      error.statusCode === 502 &&
+      error.message.includes("Account was created"),
+  );
+  assert.equal(codeCalls, 1);
+});
+
+test("login behavior follows the verification requirement", async () => {
+  const passwordHash = await hashPassword("DistinctPassword1!");
+  const unverifiedUser = {
+    id: "user-1",
+    name: "Learner",
+    email: "learner@example.test",
+    passwordHash,
+    role: "USER",
+    isActive: true,
+    emailVerified: false,
+    mustChangePassword: false,
+    accessTokenVersion: 0,
+  } as unknown as User;
+  const repository = {
+    findByEmail: async () => unverifiedUser,
+  } as unknown as AuthRepository;
+  const emailService = new EmailService({ send: async () => undefined });
+
+  const disabledService = new AuthService(repository, emailService, false);
+  const disabledResult = await disabledService.login({
+    email: unverifiedUser.email,
+    password: "DistinctPassword1!",
+  });
+  assert.equal(disabledResult.user.emailVerified, false);
+
+  const enabledService = new AuthService(repository, emailService, true);
+  await assert.rejects(
+    enabledService.login({
+      email: unverifiedUser.email,
+      password: "DistinctPassword1!",
+    }),
+    (error: unknown) => error instanceof AppError &&
+      error.statusCode === 403,
+  );
+});
 
 test("verification resend is enumeration-safe and replaces the old code", async () => {
   const replacementCalls: unknown[] = [];

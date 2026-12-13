@@ -11,6 +11,7 @@ const envSchema = z.object({
   FRONTEND_URL: z.string().url().optional(),
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(32),
+  REQUIRE_EMAIL_VERIFICATION: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().email().default("onboarding@resend.dev"),
   CLOUDINARY_CLOUD_NAME: z.string().trim().min(1).optional(),

@@ -18,6 +18,7 @@ export class AuthService {
   constructor(
     private readonly repository: AuthRepository,
     private readonly emailService: EmailService,
+    private readonly requireEmailVerification: boolean = env.REQUIRE_EMAIL_VERIFICATION,
   ) {}
 
   async register(input: RegisterDto) {
@@ -34,23 +35,28 @@ export class AuthService {
       emailVerified: false,
     });
 
-    const code = String(randomInt(100000, 1000000));
-    await this.repository.createEmailVerificationCode({
-      userId: user.id,
-      codeHash: hashResetToken(code),
-      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
-    });
-    try {
-      await this.emailService.sendEmailVerificationCode(user.email, code);
-    } catch {
-      console.error(JSON.stringify({
-        level: "error",
-        event: "verification_email_delivery_failed",
-        emailType: "email_verification",
-      }));
-      throw new AppError(502, "Account was created, but the verification email could not be sent. Request a new code.");
+    if (this.requireEmailVerification) {
+      const code = String(randomInt(100000, 1000000));
+      await this.repository.createEmailVerificationCode({
+        userId: user.id,
+        codeHash: hashResetToken(code),
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      });
+      try {
+        await this.emailService.sendEmailVerificationCode(user.email, code);
+      } catch {
+        console.error(JSON.stringify({
+          level: "error",
+          event: "verification_email_delivery_failed",
+          emailType: "email_verification",
+        }));
+        throw new AppError(502, "Account was created, but the verification email could not be sent. Request a new code.");
+      }
     }
-    return { email: user.email };
+    return {
+      email: user.email,
+      emailVerificationRequired: this.requireEmailVerification,
+    };
   }
 
   async login(input: LoginDto) {
@@ -60,7 +66,7 @@ export class AuthService {
     if (!user || !passwordIsValid || !user.isActive) {
       throw new AppError(401, "Invalid email or password");
     }
-    if (!user.emailVerified) {
+    if (this.requireEmailVerification && !user.emailVerified) {
       throw new AppError(403, "Please verify your email before signing in");
     }
 

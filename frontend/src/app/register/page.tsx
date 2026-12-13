@@ -22,8 +22,12 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
-      await registerUser({ name, email, password });
-      router.push(`/verify-email?email=${encodeURIComponent(email)}`);
+      const response = await registerUser({ name, email, password });
+      if (response.emailVerificationRequired) {
+        router.push(`/verify-email?email=${encodeURIComponent(email)}`);
+      } else {
+        router.push("/login");
+      }
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Registration failed");
     } finally {
@@ -92,10 +96,10 @@ export default function RegisterPage() {
             <Alert variant="error">
               {error}
               <Link
-                href={`/verify-email?email=${encodeURIComponent(email)}`}
+                href="/login"
                 className="mt-2 block font-semibold underline underline-offset-4"
               >
-                Continue to email verification or request a new code
+                Continue to sign in or request email verification
               </Link>
             </Alert>
           ) : null}

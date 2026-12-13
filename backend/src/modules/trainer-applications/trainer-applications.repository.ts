@@ -2,6 +2,7 @@ import { Prisma, PrismaClient, TrainerApplicationDemoAssetStatus, TrainerApplica
 import { AppError } from "../../utils/app-error.js";
 import type { CreateTrainerApplicationDto } from "./dto/create-trainer-application.dto.js";
 import type { UpdateTrainerApplicationDto } from "./dto/update-trainer-application.dto.js";
+import { env } from "../../config/env.js";
 
 const applicationInclude = {
   user: { select: { id: true, name: true, email: true, role: true, emailVerified: true, isActive: true } },
@@ -327,6 +328,7 @@ export class TrainerApplicationsRepository {
     status: TrainerApplicationStatus,
     reviewNote: string | null,
     expectedRevision: number,
+    requireEmailVerification: boolean = env.REQUIRE_EMAIL_VERIFICATION,
   ) {
     return this.database.$transaction(async (transaction) => {
       const application = await transaction.trainerApplication.findUnique({ where: { id } });
@@ -357,7 +359,12 @@ export class TrainerApplicationsRepository {
 
       if (status === TrainerApplicationStatus.APPROVED) {
         const promoted = await transaction.user.updateMany({
-          where: { id: application.userId, role: UserRole.USER, isActive: true, emailVerified: true },
+          where: {
+            id: application.userId,
+            role: UserRole.USER,
+            isActive: true,
+            ...(requireEmailVerification ? { emailVerified: true } : {}),
+          },
           data: { role: UserRole.TRAINER },
         });
         if (promoted.count !== 1) {

@@ -47,6 +47,8 @@ test("environment validation fails safely and applies only local development def
         return { valid: false, message: error instanceof Error ? error.message : "unknown validation error" };
       }
     };
+    const verificationDisabled = parseEnv({ ...development, REQUIRE_EMAIL_VERIFICATION: "false" });
+    const verificationDisabledValue = verificationDisabled.REQUIRE_EMAIL_VERIFICATION;
     const missingFrontend = { ...production };
     delete missingFrontend.FRONTEND_URL;
     const httpFrontend = { ...production, FRONTEND_URL: "http://courses.example.test" };
@@ -64,6 +66,7 @@ test("environment validation fails safely and applies only local development def
     console.log("ENV_AUDIT_RESULT=" + JSON.stringify({
       missingNodeEnv: capture(missingNodeEnv),
       validDevelopment: capture(development),
+      verificationDisabled: verificationDisabledValue,
       validProduction: capture(production),
       missingFrontend: capture(missingFrontend),
       httpFrontend: capture(httpFrontend),
@@ -91,12 +94,14 @@ test("environment validation fails safely and applies only local development def
     valid: boolean;
     frontendUrl?: string;
     message?: string;
+    [key: string]: unknown;
   }>;
 
   assert.equal(results.missingNodeEnv.valid, false);
   assert.equal(results.missingNodeEnv.message?.includes("NODE_ENV"), true);
   assert.equal(results.validDevelopment.valid, true);
   assert.equal(results.validDevelopment.frontendUrl, "http://localhost:3000");
+  assert.equal(results.verificationDisabled, false);
   assert.equal(results.validProduction.valid, true);
   assert.equal(results.missingFrontend.message?.includes("FRONTEND_URL is required in production"), true);
   assert.equal(results.httpFrontend.message?.includes("FRONTEND_URL must use HTTPS"), true);

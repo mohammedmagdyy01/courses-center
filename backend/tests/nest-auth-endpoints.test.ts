@@ -316,7 +316,10 @@ test("POST /register normalizes fields and creates a pending account", async () 
   });
 
   assert.equal(response.status, 201);
-  assert.deepEqual(response.body, { email: "new.user@example.test" });
+  assert.deepEqual(response.body, {
+    email: "new.user@example.test",
+    emailVerificationRequired: true,
+  });
   assert.equal(currentUser?.name, "New User");
   assert.equal(currentUser?.email, "new.user@example.test");
   assert.equal(currentUser?.emailVerified, false);

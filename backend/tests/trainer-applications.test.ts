@@ -109,6 +109,41 @@ test("rejected applicants start a fresh draft and existing editable applications
   assert.equal(createCalls, 1);
 });
 
+test("Trainer Application eligibility follows email verification configuration", async () => {
+  const repository = {
+    findApplicant: async () => ({
+      isActive: true,
+      emailVerified: false,
+      role: UserRole.USER,
+    }),
+    findLatestForUser: async () => null,
+    createDraft: async () => ({
+      id: "application-1",
+      userId: "user-1",
+      status: TrainerApplicationStatus.DRAFT,
+      revision: 0,
+      motivation: "A sufficiently long motivation statement for review.",
+      experience: null,
+      demoAssets: [],
+    }),
+  } as unknown as TrainerApplicationsRepository;
+
+  const disabledService = new TrainerApplicationsService(repository, {} as VideoStorageService, false);
+  await disabledService.createDraft("user-1", {
+    motivation: "A sufficiently long motivation statement for review.",
+  });
+
+  const enabledService = new TrainerApplicationsService(repository, {} as VideoStorageService, true);
+  await assert.rejects(
+    enabledService.createDraft("user-1", {
+      motivation: "A sufficiently long motivation statement for review.",
+    }),
+    (error: unknown) => error instanceof AppError &&
+      error.statusCode === 403 &&
+      error.message.includes("Verify your email"),
+  );
+});
+
 test("stale Admin review revisions are rejected before review or promotion", async () => {
   let reviewCalls = 0;
   const repository = {

@@ -14,6 +14,7 @@ export type PublicUser = {
 export type AuthResponse = {
   user?: PublicUser;
   email?: string;
+  emailVerificationRequired?: boolean;
 };
 
 export type LoginPayload = {
