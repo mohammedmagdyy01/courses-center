@@ -1,19 +1,14 @@
-const LOCAL_API_BASE_URL = "http://localhost:4000/api";
-
-const configurationMessage =
-  "Set NEXT_PUBLIC_API_URL to your backend API base URL before building. This public variable must not contain credentials or secrets.";
-
-export function getApiBaseUrl(configuredUrl: string | undefined, environment: string | undefined): string {
-  if (configuredUrl === undefined || configuredUrl.trim() === "") {
-    if (environment !== "production") return LOCAL_API_BASE_URL;
-    throw new Error(`NEXT_PUBLIC_API_URL is required in production. ${configurationMessage}`);
+export function getBackendApiBaseUrl(configuredUrl: string | undefined, environment: string | undefined): string {
+  if (!configuredUrl?.trim()) {
+    if (environment !== "production") return "http://localhost:4000";
+    throw new Error("BACKEND_API_URL is required in production.");
   }
 
   let url: URL;
   try {
     url = new URL(configuredUrl.trim());
   } catch {
-    throw new Error(`NEXT_PUBLIC_API_URL must be a valid absolute URL. ${configurationMessage}`);
+    throw new Error("BACKEND_API_URL must be a valid absolute HTTP(S) URL.");
   }
 
   if (
@@ -24,12 +19,12 @@ export function getApiBaseUrl(configuredUrl: string | undefined, environment: st
     || url.search
     || url.hash
   ) {
-    throw new Error(`NEXT_PUBLIC_API_URL must be an HTTP(S) URL without credentials, query, or fragment. ${configurationMessage}`);
+    throw new Error("BACKEND_API_URL must be an HTTP(S) URL without credentials, query, or fragment.");
   }
 
   if (environment === "production" && url.protocol !== "https:") {
-    throw new Error(`NEXT_PUBLIC_API_URL must use HTTPS in production. ${configurationMessage}`);
+    throw new Error("BACKEND_API_URL must use HTTPS in production.");
   }
 
-  return configuredUrl.trim().replace(/\/+$/, "");
+  return configuredUrl.trim().replace(/\/+$/, "").replace(/\/api$/u, "");
 }

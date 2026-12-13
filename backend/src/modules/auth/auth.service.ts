@@ -153,7 +153,17 @@ export class AuthService {
         expiresAt: new Date(Date.now() + 30 * 60 * 1000),
       });
       const resetUrl = `${env.FRONTEND_URL}/reset-password?token=${token}`;
-      await this.emailService.sendPasswordResetEmail(user.email, resetUrl);
+      try {
+        await this.emailService.sendPasswordResetEmail(user.email, resetUrl);
+      } catch {
+        await this.repository.deletePasswordResetTokens(user.id);
+        console.error(JSON.stringify({
+          level: "error",
+          event: "password_reset_email_delivery_failed",
+          emailType: "password_reset",
+        }));
+        throw new AppError(502, "Password reset email could not be sent");
+      }
     }
   }
 

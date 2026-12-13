@@ -541,9 +541,9 @@ test("POST /forgot-password is enumeration-safe and emails a reset link only for
 
   emailResponseStatus = 422;
   const failedDelivery = await postAuth("forgot-password", { email: currentUser.email });
-  assert.equal(failedDelivery.status, 500);
-  assert.deepEqual(failedDelivery.body, { message: "Internal server error" });
-  assert.ok(resetRecord);
+  assert.equal(failedDelivery.status, 502);
+  assert.deepEqual(failedDelivery.body, { message: "Password reset email could not be sent" });
+  assert.equal(resetRecord, null);
 });
 
 test("POST /reset-password consumes a valid token and returns no secret fields", async () => {

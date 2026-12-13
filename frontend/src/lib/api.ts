@@ -1,6 +1,4 @@
-import { getApiBaseUrl } from "./api-url";
-
-const API_BASE_URL = getApiBaseUrl(process.env.NEXT_PUBLIC_API_URL, process.env.NODE_ENV);
+const API_BASE_URL = "/api";
 
 export async function apiFetch<T>(endpoint: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers ?? {});

@@ -22,7 +22,7 @@ test("production configuration requires Resend and a non-default sender address"
     CLOUDINARY_API_KEY: "test-cloud-key",
     CLOUDINARY_API_SECRET: "test-cloud-secret",
   });
-  const missingEmailConfiguration: NodeJS.ProcessEnv = { ...baseEnv, EMAIL_FROM: "onboarding@resend.dev" };
+  const missingEmailConfiguration: NodeJS.ProcessEnv = { ...baseEnv, EMAIL_FROM: "courses@example.com" };
   delete missingEmailConfiguration.RESEND_API_KEY;
   const invalidConfiguration = spawnSync(process.execPath, ["--input-type=module", "-e", bootstrap], {
     cwd: tmpdir(),
@@ -33,7 +33,21 @@ test("production configuration requires Resend and a non-default sender address"
 
   assert.notEqual(invalidConfiguration.status, 0);
   assert.match(invalidOutput, /RESEND_API_KEY is required in production/);
-  assert.match(invalidOutput, /EMAIL_FROM must use a verified sender address in production/);
+
+  const invalidSenderConfiguration = spawnSync(process.execPath, ["--input-type=module", "-e", bootstrap], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    env: {
+      ...baseEnv,
+      RESEND_API_KEY: "test-resend-key",
+      EMAIL_FROM: "onboarding@resend.dev",
+    },
+  });
+  assert.notEqual(invalidSenderConfiguration.status, 0);
+  assert.match(
+    `${invalidSenderConfiguration.stdout}${invalidSenderConfiguration.stderr}`,
+    /EMAIL_FROM must use a verified sender address in production/,
+  );
 
   const validConfiguration = spawnSync(process.execPath, ["--input-type=module", "-e", bootstrap], {
     cwd: tmpdir(),
@@ -42,6 +56,35 @@ test("production configuration requires Resend and a non-default sender address"
   });
 
   assert.equal(validConfiguration.status, 0, validConfiguration.stderr);
+
+  const verificationDisabledNoResendEnv: NodeJS.ProcessEnv = {
+    ...baseEnv,
+    REQUIRE_EMAIL_VERIFICATION: "false",
+  };
+  delete verificationDisabledNoResendEnv.RESEND_API_KEY;
+  delete verificationDisabledNoResendEnv.EMAIL_FROM;
+  const verificationDisabledNoResend = spawnSync(process.execPath, ["--input-type=module", "-e", bootstrap], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    env: verificationDisabledNoResendEnv,
+  });
+  assert.equal(verificationDisabledNoResend.status, 0, verificationDisabledNoResend.stderr);
+
+  const verificationDisabledWithInvalidSender = spawnSync(process.execPath, ["--input-type=module", "-e", bootstrap], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    env: {
+      ...baseEnv,
+      REQUIRE_EMAIL_VERIFICATION: "false",
+      RESEND_API_KEY: "test-resend-key",
+      EMAIL_FROM: "onboarding@resend.dev",
+    },
+  });
+  assert.notEqual(verificationDisabledWithInvalidSender.status, 0);
+  assert.match(
+    `${verificationDisabledWithInvalidSender.stdout}${verificationDisabledWithInvalidSender.stderr}`,
+    /EMAIL_FROM must use a verified sender address in production/,
+  );
 });
 
 test("Resend provider reports missing configuration and rejections without logging message data", async () => {

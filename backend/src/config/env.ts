@@ -64,7 +64,7 @@ const envSchema = z.object({
       }
     }
 
-    if (!values.RESEND_API_KEY) {
+    if (values.REQUIRE_EMAIL_VERIFICATION && !values.RESEND_API_KEY) {
       context.addIssue({
         code: "custom",
         path: ["RESEND_API_KEY"],
@@ -72,7 +72,7 @@ const envSchema = z.object({
       });
     }
 
-    if (values.EMAIL_FROM.toLowerCase().endsWith("@resend.dev")) {
+    if (values.RESEND_API_KEY && values.EMAIL_FROM.toLowerCase().endsWith("@resend.dev")) {
       context.addIssue({
         code: "custom",
         path: ["EMAIL_FROM"],

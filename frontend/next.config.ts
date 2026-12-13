@@ -1,11 +1,31 @@
 import type { NextConfig } from "next";
-import { getApiBaseUrl } from "./src/lib/api-url";
+import { getBackendApiBaseUrl } from "./src/lib/api-url";
 
-getApiBaseUrl(process.env.NEXT_PUBLIC_API_URL, process.env.NODE_ENV);
+const backendApiBaseUrl = getBackendApiBaseUrl(process.env.BACKEND_API_URL, process.env.NODE_ENV);
 
 const nextConfig: NextConfig = {
-  /* config options here */
   reactCompiler: true,
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${backendApiBaseUrl}/api/:path*`,
+      },
+    ];
+  },
+  async headers() {
+    return [
+      {
+        source: "/api/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-store, no-cache, must-revalidate, proxy-revalidate",
+          },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

@@ -55,6 +55,19 @@ test("environment validation fails safely and applies only local development def
     const localhostFrontend = { ...production, FRONTEND_URL: "https://localhost:3000" };
     const missingResend = { ...production };
     delete missingResend.RESEND_API_KEY;
+    const verificationDisabledNoResend = capture({
+      ...production,
+      NODE_ENV: "production",
+      REQUIRE_EMAIL_VERIFICATION: "false",
+      RESEND_API_KEY: undefined,
+      EMAIL_FROM: undefined,
+    });
+    const verificationDisabledInvalidSender = capture({
+      ...production,
+      REQUIRE_EMAIL_VERIFICATION: "false",
+      RESEND_API_KEY: "synthetic-resend-key",
+      EMAIL_FROM: "onboarding@resend.dev",
+    });
     const partialCloudinary = { ...development, CLOUDINARY_CLOUD_NAME: "synthetic-cloud" };
     const missingCloudinary = { ...production };
     delete missingCloudinary.CLOUDINARY_CLOUD_NAME;
@@ -72,6 +85,8 @@ test("environment validation fails safely and applies only local development def
       httpFrontend: capture(httpFrontend),
       localhostFrontend: capture(localhostFrontend),
       missingResend: capture(missingResend),
+      verificationDisabledNoResend,
+      verificationDisabledInvalidSender,
       partialCloudinary: capture(partialCloudinary),
       missingCloudinary: capture(missingCloudinary),
       secretLeak,
@@ -107,6 +122,8 @@ test("environment validation fails safely and applies only local development def
   assert.equal(results.httpFrontend.message?.includes("FRONTEND_URL must use HTTPS"), true);
   assert.equal(results.localhostFrontend.message?.includes("must not point to localhost"), true);
   assert.equal(results.missingResend.message?.includes("RESEND_API_KEY is required in production"), true);
+  assert.equal(results.verificationDisabledNoResend.valid, true);
+  assert.equal(results.verificationDisabledInvalidSender.message?.includes("EMAIL_FROM must use a verified sender address"), true);
   assert.equal(results.partialCloudinary.message?.includes("must be configured together"), true);
   assert.equal(results.missingCloudinary.message?.includes("required in production"), true);
   assert.equal(results.secretLeak.message?.includes(secretMarker), false, "validation diagnostics must not echo the supplied secret");

@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getApiBaseUrl } from "./lib/api-url";
+import { getBackendApiBaseUrl } from "./lib/api-url";
 
 const publicPaths = new Set(["/", "/login", "/register", "/verify-email", "/forgot-password", "/reset-password", "/accept-admin-invite"]);
-const apiBaseUrl = getApiBaseUrl(process.env.NEXT_PUBLIC_API_URL, process.env.NODE_ENV);
+const apiBaseUrl = getBackendApiBaseUrl(process.env.BACKEND_API_URL, process.env.NODE_ENV);
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
+    return NextResponse.next();
+  }
   if (publicPaths.has(pathname)) return NextResponse.next();
 
   const cookie = request.headers.get("cookie");
@@ -16,7 +19,7 @@ export async function proxy(request: NextRequest) {
 
   let role: string;
   try {
-    const response = await fetch(`${apiBaseUrl}/auth/me`, {
+    const response = await fetch(`${apiBaseUrl}/api/auth/me`, {
       headers: { cookie },
       cache: "no-store",
     });
@@ -42,5 +45,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api(?:/|$)).*)"],
 };
