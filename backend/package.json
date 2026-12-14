@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "nest start --watch",
     "dev:nest": "nest start --watch",
-    "build": "tsc",
+    "build": "prisma generate && tsc",
     "start": "node dist/nest/main.js",
     "start:nest": "node dist/nest/main.js",
     "db:generate": "prisma generate",
@@ -62,5 +62,8 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
+  "engines": {
+    "node": "22.x"
+  },
   "type": "module"
 }

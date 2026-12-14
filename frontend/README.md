@@ -18,7 +18,11 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 ## API configuration
 
-Set `NEXT_PUBLIC_API_URL` to the backend API base URL before building for production. Production builds require an HTTPS URL; local development defaults to `http://localhost:4000/api` when the variable is omitted. This public variable is embedded in the frontend bundle, so do not put credentials or secrets in it.
+Browser API requests use the same-origin `/api` path. For local development, copy `frontend/.env.example` to `frontend/.env.local` and set `BACKEND_API_URL=http://localhost:4000` if a non-default backend origin is needed.
+
+Next.js rewrites `/api/:path*` to the backend `/api/:path*` route. `BACKEND_API_URL` is server-only and is not required to be prefixed with `/api`; it must be a valid HTTP(S) URL without credentials, query parameters, or fragments.
+
+Production builds require a valid HTTPS `BACKEND_API_URL`. This variable is not exposed to browser JavaScript and must not contain secrets or credentials.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 

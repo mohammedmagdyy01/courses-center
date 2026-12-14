@@ -5,8 +5,10 @@
 - Deploy a tested commit to staging first and verify login, registration, course enrollment, payment review, trainer payout, payout confirmation, and payout dispute resolution.
 - Apply migrations with `npm run db:migrate:deploy` from the backend release job. The preflight requires valid PostgreSQL `DATABASE_URL` and `DIRECT_URL` values before running `prisma migrate deploy`. Do not run `db:migrate:dev` against production.
 - Keep `DATABASE_URL` and `DIRECT_URL` in the hosting provider's secret store. Use a least-privilege database role for the runtime application where the hosting/database setup permits it.
-- Set `NODE_ENV=production`, a long random `JWT_SECRET`, the exact HTTPS `FRONTEND_URL`, and `NEXT_PUBLIC_API_URL` for the deployed API.
-- Configure `RESEND_API_KEY` and a verified `EMAIL_FROM` domain. Verify an admin invite and password reset arrive at their intended mailbox.
+- Set `NODE_ENV=production`, a long random `JWT_SECRET`, the exact HTTPS `FRONTEND_URL`, and server-only `BACKEND_API_URL` for the Next.js proxy.
+- Set `REQUIRE_EMAIL_VERIFICATION=false` to allow registration and login without verification. The default is `true`.
+- When email verification is enabled, configure `RESEND_API_KEY` and a verified `EMAIL_FROM` domain. Password reset and Admin invitations also require working email delivery even if verification is disabled.
+- Verify an Admin invite and password reset arrive at their intended mailbox when email delivery is enabled.
 - Configure all Cloudinary credentials in the secret store. Production startup rejects a missing or incomplete Cloudinary credential group because lesson video and payment-proof storage are required features. Verify authenticated lesson video delivery, signed URL expiry, and payment-proof access as admin versus trainer/student.
 - Configure HTTPS at the edge. Confirm the access-token cookie uses `Secure`, `HttpOnly`, and the intended `SameSite` policy for the deployed frontend/API domains.
 - Confirm CORS allows only the production frontend origin and credentials.
@@ -17,8 +19,13 @@
 
 ## Environment and Transaction Configuration
 
+- Use Node.js 22 LTS. The backend package declares `22.x`, and the NestJS build/start scripts run under Node.js.
+- The backend build command is `npm run build`, which runs `prisma generate && tsc` before production packaging.
+- The backend start command is `npm start`, which runs `node dist/nest/main.js`. The process reads `PORT` dynamically and listens on `0.0.0.0`.
+- The frontend uses a same-origin `/api` rewrite. Configure server-only `BACKEND_API_URL` in the Next.js hosting environment so it points to the backend origin, not to a browser-exposed URL.
 - `NODE_ENV` must be explicitly set to `development`, `test`, or `production`. For local development, copy `.env.example` to `.env` and use `NODE_ENV=development`; deployed applications must use `NODE_ENV=production`.
-- `DATABASE_URL` and `JWT_SECRET` are required at runtime. Production additionally requires an HTTPS, non-localhost `FRONTEND_URL`, `RESEND_API_KEY`, a valid verified `EMAIL_FROM`, and all three Cloudinary credentials.
+- `DATABASE_URL` and `JWT_SECRET` are required at runtime. Production additionally requires an HTTPS, non-localhost `FRONTEND_URL` and all three Cloudinary credentials.
+- `REQUIRE_EMAIL_VERIFICATION` defaults to `true`. In Production, it requires `RESEND_API_KEY` and a valid verified `EMAIL_FROM` when enabled. When set to `false`, email credentials may be absent, but password reset and Admin invitations still return explicit failures when email delivery is unavailable.
 - `DIRECT_URL` is migration-only; the Nest runtime connects using `DATABASE_URL`. The `db:migrate:deploy` command validates both migration URLs without printing their values before invoking Prisma. `db:migrate:dev` is for local development only.
 - The legacy `PAYMENT_*` variables in `.env.example` are not read by the application code. They are retained until deployment manifests and secret-store configuration are confirmed not to depend on them.
 - Serializable payment and payout transactions retry Prisma `P2034` conflicts for at most three total attempts. Delays before retries are 25 ms and 50 ms, each with 0–24 ms jitter. Only `P2034` is retried; unique violations and other errors are not. Exhaustion returns a sanitized 503 asking the caller to retry later. Notifications and other post-commit work stay outside the transaction retry.
