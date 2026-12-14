@@ -14,11 +14,15 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [duplicateEmail, setDuplicateEmail] = useState(false);
+  const [verificationRequired, setVerificationRequired] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setDuplicateEmail(false);
+    setVerificationRequired(false);
     setIsSubmitting(true);
 
     try {
@@ -29,7 +33,18 @@ export default function RegisterPage() {
         router.push("/login");
       }
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Registration failed");
+      const message = submitError instanceof Error ? submitError.message : "Registration failed";
+      const isDuplicateEmail = message === "Email is already registered";
+      const needsVerification =
+        message.includes("Account was created") ||
+        message.includes("verification email") ||
+        message.includes("verification code");
+
+      setDuplicateEmail(isDuplicateEmail);
+      setVerificationRequired(needsVerification);
+      setError(isDuplicateEmail
+        ? "Email is already registered. Please sign in instead."
+        : message);
     } finally {
       setIsSubmitting(false);
     }
@@ -95,12 +110,21 @@ export default function RegisterPage() {
           {error ? (
             <Alert variant="error">
               {error}
-              <Link
-                href="/login"
-                className="mt-2 block font-semibold underline underline-offset-4"
-              >
-                Continue to sign in or request email verification
-              </Link>
+              {duplicateEmail ? (
+                <Link
+                  href="/login"
+                  className="mt-2 block font-semibold underline underline-offset-4"
+                >
+                  Sign in
+                </Link>
+              ) : verificationRequired ? (
+                <Link
+                  href={`/verify-email?email=${encodeURIComponent(email)}`}
+                  className="mt-2 block font-semibold underline underline-offset-4"
+                >
+                  Continue to email verification or request a new code
+                </Link>
+              ) : null}
             </Alert>
           ) : null}
 
