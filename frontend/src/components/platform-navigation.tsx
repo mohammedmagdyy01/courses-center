@@ -50,6 +50,7 @@ export function PlatformNavigation({ section }: PlatformNavigationProps) {
   const [authLoaded, setAuthLoaded] = useState(false);
   const [open, setOpen] = useState(false);
   const hideNavigation = !section && (pathname === "/" || pathname.startsWith("/admin") || pathname.startsWith("/trainer"));
+  const hideLoginAction = pathname === "/login" || pathname === "/register";
 
   useEffect(() => {
     if (hideNavigation) {
@@ -130,11 +131,15 @@ export function PlatformNavigation({ section }: PlatformNavigationProps) {
                 Log out
               </button>
             ) : authLoaded ? (
-              <Link href="/login" className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-800">
-                Log in
-              </Link>
+              hideLoginAction ? null : (
+                <Link href="/login" className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-800">
+                  Log in
+                </Link>
+              )
             ) : (
-              <span className="h-9 w-16 animate-pulse rounded-lg bg-slate-100" aria-hidden="true" />
+              hideLoginAction ? null : (
+                <span className="h-9 w-16 animate-pulse rounded-lg bg-slate-100" aria-hidden="true" />
+              )
             )}
           </div>
         </div>
