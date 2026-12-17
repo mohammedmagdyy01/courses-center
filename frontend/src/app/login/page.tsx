@@ -6,6 +6,13 @@ import { FormEvent, useState } from "react";
 import { AuthPageLayout } from "@/components/auth/auth-page-layout";
 import { Alert, Button, Card, Input, PageHeader } from "@/components/ui";
 import { loginUser } from "@/services/auth";
+import type { UserRole } from "@/types/auth";
+
+const defaultDashboardByRole: Record<UserRole, string> = {
+  USER: "/dashboard",
+  TRAINER: "/trainer/dashboard",
+  ADMIN: "/admin/dashboard",
+};
 
 export default function LoginPage() {
   const router = useRouter();
@@ -25,9 +32,9 @@ export default function LoginPage() {
       const requestedDestination = new URLSearchParams(window.location.search).get("next");
       const returnDestination = getSafeReturnDestination(requestedDestination, window.location.origin);
       router.push(
-        response.user?.mustChangePassword
+        response.user.mustChangePassword
           ? "/change-password"
-          : returnDestination ?? "/dashboard",
+          : returnDestination ?? defaultDashboardByRole[response.user.role],
       );
       router.refresh();
     } catch (submitError) {

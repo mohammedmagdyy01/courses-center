@@ -26,8 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full bg-background text-foreground antialiased">
         <div className="platform-canvas">
-          <PlatformNavigation />
-          {children}
+          <PlatformNavigation>{children}</PlatformNavigation>
         </div>
       </body>
     </html>
