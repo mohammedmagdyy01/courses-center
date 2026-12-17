@@ -4,12 +4,13 @@ import { EnrollmentsRepository, type EnrollmentWithRelations } from "./enrollmen
 import type { CreateEnrollmentDto } from "./dto/create-enrollment.dto.js";
 import type { UpdateEnrollmentDto } from "./dto/update-enrollment.dto.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { VideoStorageService } from "../../infrastructure/storage/video-storage.service.js";
 
 export type EnrollmentActor = { sub: string; role: UserRole };
 
 type EnrollmentWithPublishedLessons = Omit<EnrollmentWithRelations, "course"> & {
   course: Omit<EnrollmentWithRelations["course"], "lessons"> & {
-    lessons: Array<Omit<EnrollmentWithRelations["course"]["lessons"][number], "isPublished">>;
+    lessons: Array<Omit<EnrollmentWithRelations["course"]["lessons"][number], "isPublished" | "videoPublicId">>;
   };
 };
 
@@ -17,6 +18,7 @@ export class EnrollmentsService {
   constructor(
     private readonly repository: EnrollmentsRepository,
     private readonly notifications: NotificationsService,
+    private readonly videoStorage: VideoStorageService,
   ) {}
 
   list(actor: EnrollmentActor) {
@@ -79,7 +81,7 @@ export class EnrollmentsService {
       console.error("Failed to create enrollment notification", error);
     }
 
-    return enrollment;
+    return this.hideLockedContent(enrollment, actor);
   }
 
   async update(id: string, actor: EnrollmentActor, input: UpdateEnrollmentDto) {
@@ -130,10 +132,25 @@ export class EnrollmentsService {
       course: {
         ...enrollment.course,
         lessons: isUnlocked
-          ? withoutPublicationState(enrollment.course.lessons)
-          : withoutPublicationState(enrollment.course.lessons)
-            .map((lesson) => ({ ...lesson, contentUrl: null })),
+          ? withoutPublicationState(enrollment.course.lessons).map((lesson) => this.withFreshVideoUrl(lesson))
+          : withoutPublicationState(enrollment.course.lessons).map((lesson) => this.withFreshVideoUrl({
+              ...lesson,
+              contentUrl: null,
+              videoPublicId: null,
+            })),
       },
+    };
+  }
+
+  private withFreshVideoUrl<T extends { contentUrl: string | null; videoPublicId: string | null }>(
+    lesson: T,
+  ): Omit<T, "videoPublicId"> {
+    const { videoPublicId, ...visibleLesson } = lesson;
+    return {
+      ...visibleLesson,
+      contentUrl: videoPublicId
+        ? this.videoStorage.getSignedUrl(videoPublicId, "video")
+        : visibleLesson.contentUrl,
     };
   }
 }

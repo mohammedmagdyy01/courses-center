@@ -3,7 +3,6 @@ export type ProgressLesson = {
   title: string;
   position: number;
   contentUrl: string | null;
-  videoPublicId?: string | null;
 };
 
 export type ProgressEnrollmentCourse = {

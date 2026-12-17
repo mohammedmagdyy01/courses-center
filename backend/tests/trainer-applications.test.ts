@@ -311,8 +311,8 @@ test("demo replacement survives Cloudinary cleanup failure without exposing prov
   }
 });
 
-test("demo playback is owner/admin-only and signed for five minutes", async () => {
-  let requestedLifetime = 0;
+test("demo playback is owner/admin-only and uses authenticated signed delivery", async () => {
+  let requestedPublicId = "";
   const repository = {
     findDemoForPlayback: async () => ({
       userId: "owner-1",
@@ -320,8 +320,9 @@ test("demo playback is owner/admin-only and signed for five minutes", async () =
     }),
   } as unknown as TrainerApplicationsRepository;
   const storage = {
-    getSignedUrl: (_publicId: string, _resourceType: "video", lifetime: number) => {
-      requestedLifetime = lifetime;
+    getSignedUrl: (publicId: string, resourceType: "video") => {
+      assert.equal(resourceType, "video");
+      requestedPublicId = publicId;
       return "https://signed.example/video";
     },
   } as unknown as VideoStorageService;
@@ -331,15 +332,15 @@ test("demo playback is owner/admin-only and signed for five minutes", async () =
     service.getTeachingDemoPlayback("application-1", { sub: "other-user", role: UserRole.USER }),
     (error: unknown) => error instanceof AppError && error.statusCode === 404,
   );
-  assert.equal(requestedLifetime, 0);
+  assert.equal(requestedPublicId, "");
   assert.deepEqual(
     await service.getTeachingDemoPlayback("application-1", { sub: "owner-1", role: UserRole.USER }),
-    { url: "https://signed.example/video", expiresInSeconds: 300 },
+    { url: "https://signed.example/video" },
   );
-  assert.equal(requestedLifetime, 300);
+  assert.equal(requestedPublicId, "private/demo-id");
   assert.deepEqual(
     await service.getTeachingDemoPlayback("application-1", { sub: "admin-1", role: UserRole.ADMIN }),
-    { url: "https://signed.example/video", expiresInSeconds: 300 },
+    { url: "https://signed.example/video" },
   );
 });
 

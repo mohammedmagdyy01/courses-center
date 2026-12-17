@@ -52,7 +52,7 @@ export async function uploadTrainerApplicationDemo(
 }
 
 export async function getTrainerApplicationDemoPlayback(applicationId: string) {
-  return apiFetch<{ url: string; expiresInSeconds: number }>(
+  return apiFetch<{ url: string }>(
     `/trainer-applications/${applicationId}/teaching-demo`,
   );
 }

@@ -69,6 +69,12 @@ test("environment validation fails safely and applies only local development def
       EMAIL_FROM: "onboarding@resend.dev",
     });
     const partialCloudinary = { ...development, CLOUDINARY_CLOUD_NAME: "synthetic-cloud" };
+    const developmentCloudinaryWithoutToken = capture({
+      ...development,
+      CLOUDINARY_CLOUD_NAME: "synthetic-cloud",
+      CLOUDINARY_API_KEY: "synthetic-cloud-key",
+      CLOUDINARY_API_SECRET: "synthetic-cloud-secret",
+    });
     const missingCloudinary = { ...production };
     delete missingCloudinary.CLOUDINARY_CLOUD_NAME;
     delete missingCloudinary.CLOUDINARY_API_KEY;
@@ -88,6 +94,7 @@ test("environment validation fails safely and applies only local development def
       verificationDisabledNoResend,
       verificationDisabledInvalidSender,
       partialCloudinary: capture(partialCloudinary),
+      developmentCloudinaryWithoutToken,
       missingCloudinary: capture(missingCloudinary),
       secretLeak,
     }));
@@ -125,6 +132,7 @@ test("environment validation fails safely and applies only local development def
   assert.equal(results.verificationDisabledNoResend.valid, true);
   assert.equal(results.verificationDisabledInvalidSender.message?.includes("EMAIL_FROM must use a verified sender address"), true);
   assert.equal(results.partialCloudinary.message?.includes("must be configured together"), true);
+  assert.equal(results.developmentCloudinaryWithoutToken.valid, true);
   assert.equal(results.missingCloudinary.message?.includes("required in production"), true);
   assert.equal(results.secretLeak.message?.includes(secretMarker), false, "validation diagnostics must not echo the supplied secret");
 });

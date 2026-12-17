@@ -9,7 +9,8 @@
 - Set `REQUIRE_EMAIL_VERIFICATION=false` to allow registration and login without verification. The default is `true`.
 - When email verification is enabled, configure `RESEND_API_KEY` and a verified `EMAIL_FROM` domain. Password reset and Admin invitations also require working email delivery even if verification is disabled.
 - Verify an Admin invite and password reset arrive at their intended mailbox when email delivery is enabled.
-- Configure all Cloudinary credentials in the secret store. Production startup rejects a missing or incomplete Cloudinary credential group because lesson video and payment-proof storage are required features. Verify authenticated lesson video delivery, signed URL expiry, and payment-proof access as admin versus trainer/student.
+- Configure all three Cloudinary credentials: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Production startup rejects missing credentials. Videos and payment proofs use authenticated delivery and standard signed URLs; do not make assets public. Verify lesson playback and payment-proof access for the intended roles.
+- Standard authenticated signed URLs have no built-in expiry. A person who obtains a URL can replay/share it indefinitely, even though the application generates fresh URLs from `videoPublicId` after authorization. Trainer-demo playback remains owner/admin-authorized at the API endpoint, but its resulting URL has the same replay limitation. Do not treat signed URLs as user-bound or time-limited secrets.
 - Configure HTTPS at the edge. Confirm the access-token cookie uses `Secure`, `HttpOnly`, and the intended `SameSite` policy for the deployed frontend/API domains.
 - Confirm CORS allows only the production frontend origin and credentials.
 - Set a production commission rate and at least one active platform collection account before accepting payments.
@@ -24,7 +25,7 @@
 - The backend start command is `npm start`, which runs `node dist/nest/main.js`. The process reads `PORT` dynamically and listens on `0.0.0.0`.
 - The frontend uses a same-origin `/api` rewrite. Configure server-only `BACKEND_API_URL` in the Next.js hosting environment so it points to the backend origin, not to a browser-exposed URL.
 - `NODE_ENV` must be explicitly set to `development`, `test`, or `production`. For local development, copy `.env.example` to `.env` and use `NODE_ENV=development`; deployed applications must use `NODE_ENV=production`.
-- `DATABASE_URL` and `JWT_SECRET` are required at runtime. Production additionally requires an HTTPS, non-localhost `FRONTEND_URL` and all three Cloudinary credentials.
+- `DATABASE_URL` and `JWT_SECRET` are required at runtime. Production additionally requires an HTTPS, non-localhost `FRONTEND_URL` and all three Cloudinary credentials: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
 - `REQUIRE_EMAIL_VERIFICATION` defaults to `true`. In Production, it requires `RESEND_API_KEY` and a valid verified `EMAIL_FROM` when enabled. When set to `false`, email credentials may be absent, but password reset and Admin invitations still return explicit failures when email delivery is unavailable.
 - `DIRECT_URL` is migration-only; the Nest runtime connects using `DATABASE_URL`. The `db:migrate:deploy` command validates both migration URLs without printing their values before invoking Prisma. `db:migrate:dev` is for local development only.
 - The legacy `PAYMENT_*` variables in `.env.example` are not read by the application code. They are retained until deployment manifests and secret-store configuration are confirmed not to depend on them.

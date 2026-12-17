@@ -106,11 +106,19 @@ export class ProgressService {
         ...enrollment,
         course: {
           ...enrollment.course,
-          lessons: publishedLessons.map((lesson) => ({ ...lesson, contentUrl: null })),
+          lessons: publishedLessons.map((lesson) => this.withSignedVideoUrl({
+            ...lesson,
+            contentUrl: null,
+            videoPublicId: null,
+          })),
         },
         progress: publishedProgress.map((item) => ({
           ...item,
-          lesson: { ...item.lesson, contentUrl: null },
+          lesson: this.withSignedVideoUrl({
+            ...item.lesson,
+            contentUrl: null,
+            videoPublicId: null,
+          }),
         })),
       };
     });
@@ -146,12 +154,15 @@ export class ProgressService {
     };
   }
 
-  private withSignedVideoUrl<T extends { contentUrl: string | null; videoPublicId?: string | null }>(lesson: T) {
+  private withSignedVideoUrl<T extends { contentUrl: string | null; videoPublicId?: string | null }>(
+    lesson: T,
+  ): Omit<T, "videoPublicId"> {
+    const { videoPublicId, ...visibleLesson } = lesson;
     return {
-      ...lesson,
-      contentUrl: lesson.videoPublicId
-        ? this.videoStorage.getSignedUrl(lesson.videoPublicId, "video")
-        : lesson.contentUrl,
+      ...visibleLesson,
+      contentUrl: videoPublicId
+        ? this.videoStorage.getSignedUrl(videoPublicId, "video")
+        : visibleLesson.contentUrl,
     };
   }
 

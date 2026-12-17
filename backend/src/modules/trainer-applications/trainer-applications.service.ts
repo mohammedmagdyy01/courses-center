@@ -161,8 +161,7 @@ export class TrainerApplicationsService {
     const demo = application.demoAssets[0];
     if (!demo) throw new AppError(404, "Teaching demo not found");
     return {
-      url: this.videoStorage.getSignedUrl(demo.publicId, "video", 5 * 60),
-      expiresInSeconds: 5 * 60,
+      url: this.videoStorage.getSignedUrl(demo.publicId, "video"),
     };
   }
 

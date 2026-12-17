@@ -242,6 +242,7 @@ test("EnrollmentsService rejects manual activation and completion for Admins and
       const service = new EnrollmentsService(
         repository as unknown as ConstructorParameters<typeof EnrollmentsService>[0],
         { create: async () => undefined } as unknown as ConstructorParameters<typeof EnrollmentsService>[1],
+        { getSignedUrl: () => "signed-video-url" } as unknown as ConstructorParameters<typeof EnrollmentsService>[2],
       );
       const actor = {
         sub: role === UserRole.TRAINER ? "trainer-1" : "admin-1",

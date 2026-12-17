@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { env } from "../src/config/env.js";
 import { VideoStorageService } from "../src/infrastructure/storage/video-storage.service.js";
 
-test("authenticated Cloudinary URLs expire 24 hours after generation", () => {
+test("Cloudinary media URLs use standard authenticated signing in development and production", () => {
+  const originalNodeEnv = env.NODE_ENV;
   const originalCloudName = env.CLOUDINARY_CLOUD_NAME;
   const originalApiKey = env.CLOUDINARY_API_KEY;
   const originalApiSecret = env.CLOUDINARY_API_SECRET;
@@ -12,12 +13,25 @@ test("authenticated Cloudinary URLs expire 24 hours after generation", () => {
   env.CLOUDINARY_API_SECRET = "synthetic-secret";
 
   try {
-    const url = new VideoStorageService().getSignedUrl("courses-center/lessons/test", "video");
+    for (const nodeEnv of ["development", "production"] as const) {
+      env.NODE_ENV = nodeEnv;
+      const service = new VideoStorageService();
+      const videoUrl = service.getSignedUrl("courses-center/lessons/test", "video");
+      const imageUrl = service.getSignedUrl("courses-center/payment-proofs/test", "image");
 
-    assert.equal(url.startsWith("https://"), true);
-    assert.match(url, /__cld_token__/u);
-    assert.match(url, /exp=/u);
+      assert.equal(videoUrl.startsWith("https://"), true);
+      assert.match(videoUrl, /\/video\/authenticated\//u);
+      assert.match(new URL(videoUrl).pathname, /\/s--[A-Za-z0-9_-]+--\//u);
+      assert.match(videoUrl, /courses-center\/lessons\/test/u);
+      assert.equal(videoUrl.includes("__cld_token__"), false);
+
+      assert.match(imageUrl, /\/image\/authenticated\//u);
+      assert.match(new URL(imageUrl).pathname, /\/s--[A-Za-z0-9_-]+--\//u);
+      assert.match(imageUrl, /courses-center\/payment-proofs\/test/u);
+      assert.equal(imageUrl.includes("__cld_token__"), false);
+    }
   } finally {
+    env.NODE_ENV = originalNodeEnv;
     env.CLOUDINARY_CLOUD_NAME = originalCloudName;
     env.CLOUDINARY_API_KEY = originalApiKey;
     env.CLOUDINARY_API_SECRET = originalApiSecret;

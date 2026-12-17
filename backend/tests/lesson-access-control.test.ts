@@ -182,8 +182,33 @@ test("GET progress/me excludes unpublished lessons and never signs their videos"
   assert.deepEqual(result.course.lessons.map(({ id }) => id), ["published-lesson"]);
   assert.deepEqual(result.progress.map(({ lesson: item }) => item.id), ["published-lesson"]);
   assert.deepEqual(harness.signedVideoIds, ["video-published-lesson", "video-published-lesson"]);
+  assert.equal("videoPublicId" in result.course.lessons[0], false);
+  assert.equal("videoPublicId" in result.progress[0].lesson, false);
   assert.equal(JSON.stringify(result).includes("draft-lesson"), false);
   assert.equal(JSON.stringify(result).includes("video-draft-lesson"), false);
+});
+
+test("GET progress/me hides URLs and public IDs for pending enrollments", async () => {
+  const published = lesson("published-lesson", "trainer-a", true);
+  const harness = createProgressHarness({
+    userProgress: [{
+      id: "enrollment-1",
+      status: EnrollmentStatus.PENDING_PAYMENT,
+      course: { id: "course-1", title: "Course", lessons: [published] },
+      progress: [{ id: "progress-published", lesson: published }],
+    }],
+  });
+
+  const [result] = await harness.service.listMyProgress(student) as Array<{
+    course: { lessons: Array<{ contentUrl: string | null; videoPublicId?: string | null }> };
+    progress: Array<{ lesson: { contentUrl: string | null; videoPublicId?: string | null } }>;
+  }>;
+
+  assert.equal(result.course.lessons[0].contentUrl, null);
+  assert.equal(result.progress[0].lesson.contentUrl, null);
+  assert.equal("videoPublicId" in result.course.lessons[0], false);
+  assert.equal("videoPublicId" in result.progress[0].lesson, false);
+  assert.deepEqual(harness.signedVideoIds, []);
 });
 
 function enrollment(status: EnrollmentStatus) {
@@ -191,17 +216,22 @@ function enrollment(status: EnrollmentStatus) {
     id: "enrollment-1",
     status,
     userId: student.sub,
+    user: { name: "Student" },
     course: {
       id: "course-1",
+      trainer: { id: "trainer-1" },
       lessons: [
-        { id: "published-lesson", title: "Published", position: 1, contentUrl: "video-url", isPublished: true },
-        { id: "draft-lesson", title: "Draft", position: 2, contentUrl: "draft-url", isPublished: false },
+        { id: "published-lesson", title: "Published", position: 1, contentUrl: "stale-video-url", videoPublicId: "video-published", isPublished: true },
+        { id: "draft-lesson", title: "Draft", position: 2, contentUrl: "draft-url", videoPublicId: "video-draft", isPublished: false },
       ],
     },
   };
 }
 
-function createEnrollmentService(repositoryOverride: Record<string, unknown> = {}) {
+function createEnrollmentService(
+  repositoryOverride: Record<string, unknown> = {},
+  signedVideoIds: string[] = [],
+) {
   const repository = {
     findMany: async () => [enrollment(EnrollmentStatus.PENDING_PAYMENT)],
     findById: async () => enrollment(EnrollmentStatus.PENDING_PAYMENT),
@@ -210,6 +240,12 @@ function createEnrollmentService(repositoryOverride: Record<string, unknown> = {
   return new EnrollmentsService(
     repository as unknown as EnrollmentsRepository,
     { create: async () => undefined } as never,
+    {
+      getSignedUrl: (videoId: string) => {
+        signedVideoIds.push(videoId);
+        return `fresh-${videoId}`;
+      },
+    } as never,
   );
 }
 
@@ -225,18 +261,28 @@ test("Pending USER enrollment responses include an empty lessons list without ex
   assert.equal(JSON.stringify(detailed).includes("published-lesson"), false);
 });
 
-test("ACTIVE and COMPLETED USER enrollments include published lessons only", async () => {
+test("ACTIVE and COMPLETED USER enrollments include published lessons with fresh URLs but no public IDs", async () => {
   for (const status of [EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED]) {
+    const signedVideoIds: string[] = [];
     const service = createEnrollmentService({
       findMany: async () => [enrollment(status)],
       findById: async () => enrollment(status),
-    });
+    }, signedVideoIds);
 
-    const [listed] = await service.list(student) as Array<{ course: { lessons: Array<{ id: string }> } }>;
-    const detailed = await service.getById("enrollment-1", student) as { course: { lessons: Array<{ id: string }> } };
+    const [listed] = await service.list(student) as Array<{
+      course: { lessons: Array<{ id: string; contentUrl: string | null; videoPublicId?: string }> };
+    }>;
+    const detailed = await service.getById("enrollment-1", student) as {
+      course: { lessons: Array<{ id: string; contentUrl: string | null; videoPublicId?: string }> };
+    };
 
     assert.deepEqual(listed.course.lessons.map(({ id }) => id), ["published-lesson"]);
     assert.deepEqual(detailed.course.lessons.map(({ id }) => id), ["published-lesson"]);
+    assert.equal(listed.course.lessons[0].contentUrl, "fresh-video-published");
+    assert.equal(detailed.course.lessons[0].contentUrl, "fresh-video-published");
+    assert.equal("videoPublicId" in listed.course.lessons[0], false);
+    assert.equal("videoPublicId" in detailed.course.lessons[0], false);
+    assert.deepEqual(signedVideoIds, ["video-published", "video-published"]);
   }
 });
 
@@ -244,13 +290,29 @@ test("Inactive Admin and Trainer enrollment responses retain lesson visibility w
   for (const actor of [admin, trainerA]) {
     const service = createEnrollmentService();
     const [result] = await service.list(actor) as Array<{
-      course: { lessons: Array<{ id: string; contentUrl: string | null }> };
+      course: { lessons: Array<{ id: string; contentUrl: string | null; videoPublicId?: string }> };
     }>;
 
     assert.deepEqual(result.course.lessons, [
       { id: "published-lesson", title: "Published", position: 1, contentUrl: null },
     ]);
+    assert.equal("videoPublicId" in result.course.lessons[0], false);
   }
+});
+
+test("Creating a pending enrollment does not expose lesson URLs or public IDs", async () => {
+  const service = createEnrollmentService({
+    findUserById: async () => ({ id: student.sub }),
+    findPublishedCourseById: async () => ({ id: "course-1" }),
+    findByUserAndCourse: async () => null,
+    create: async () => enrollment(EnrollmentStatus.PENDING_PAYMENT),
+  });
+
+  const result = await service.create(student, { courseId: "course-1" }) as {
+    course: { lessons: Array<{ contentUrl: string | null; videoPublicId?: string }> };
+  };
+
+  assert.deepEqual(result.course.lessons, []);
 });
 
 test("Progress repository scopes lesson enrollment to published lessons", async () => {
@@ -396,11 +458,12 @@ test("Enrollment repository filters its included lessons to published content", 
   for (const query of queries) {
     const include = (query as {
       include: {
-        course: { include: { lessons: { where: unknown } } };
+        course: { include: { lessons: { where: unknown; select: Record<string, boolean> } } };
         payments: { where: unknown; orderBy: unknown; take: number };
       };
     }).include;
     assert.deepEqual(include.course.include.lessons.where, { isPublished: true });
+    assert.equal(include.course.include.lessons.select.videoPublicId, true);
     assert.deepEqual(include.payments.where, { status: { in: ["PENDING", "REJECTED"] } });
     assert.deepEqual(include.payments.orderBy, { createdAt: "desc" });
     assert.equal(include.payments.take, 1);

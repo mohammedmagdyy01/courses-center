@@ -5,11 +5,14 @@ import { AppError } from "../../utils/app-error.js";
 import type { UploadedFile } from "../../utils/uploaded-file.js";
 
 export class VideoStorageService {
-  private readonly signedUrlLifetimeSeconds = 24 * 60 * 60;
   private readonly trainerDemoMaxBytes = 100 * 1024 * 1024;
 
   async uploadLessonVideo(file: UploadedFile, title: string) {
-    if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+    if (
+      !env.CLOUDINARY_CLOUD_NAME ||
+      !env.CLOUDINARY_API_KEY ||
+      !env.CLOUDINARY_API_SECRET
+    ) {
       throw new AppError(503, "Video storage is not configured");
     }
 
@@ -41,7 +44,11 @@ export class VideoStorageService {
   }
 
   async uploadPaymentProof(file: UploadedFile) {
-    if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+    if (
+      !env.CLOUDINARY_CLOUD_NAME ||
+      !env.CLOUDINARY_API_KEY ||
+      !env.CLOUDINARY_API_SECRET
+    ) {
       throw new AppError(503, "Image storage is not configured");
     }
 
@@ -150,9 +157,12 @@ export class VideoStorageService {
   getSignedUrl(
     publicId: string,
     resourceType: "image" | "video",
-    lifetimeSeconds = this.signedUrlLifetimeSeconds,
   ) {
-    if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+    if (
+      !env.CLOUDINARY_CLOUD_NAME ||
+      !env.CLOUDINARY_API_KEY ||
+      !env.CLOUDINARY_API_SECRET
+    ) {
       throw new AppError(503, "Cloudinary storage is not configured");
     }
 
@@ -167,10 +177,6 @@ export class VideoStorageService {
       sign_url: true,
       type: "authenticated",
       resource_type: resourceType,
-      auth_token: {
-        key: env.CLOUDINARY_API_SECRET!,
-        duration: lifetimeSeconds,
-      },
     });
   }
 }
